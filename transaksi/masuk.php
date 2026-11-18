@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         try {
             $pdo->beginTransaction();
-            $productQuery = $pdo->prepare('SELECT kode_barang, nama_barang, stok, satuan FROM barang WHERE kode_barang = ? FOR UPDATE');
+            $productQuery = $pdo->prepare('SELECT kode_barang, nama_barang, stok, satuan, harga_beli FROM barang WHERE kode_barang = ? FOR UPDATE');
             $productQuery->execute([$kode_barang]);
             $product = $productQuery->fetch(PDO::FETCH_ASSOC);
 
@@ -46,8 +46,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $update = $pdo->prepare('UPDATE barang SET stok = ? WHERE kode_barang = ?');
             $update->execute([$currentStock + $quantity, $kode_barang]);
-            $insert = $pdo->prepare('INSERT INTO transaksi (kode_barang, tipe_transaksi, jumlah, keterangan) VALUES (?, ?, ?, ?)');
-            $insert->execute([$kode_barang, $type, $quantity, $keterangan !== '' ? $keterangan : null]);
+            $unitPrice = (string) $product['harga_beli'];
+            $insert = $pdo->prepare('INSERT INTO transaksi (kode_barang, tipe_transaksi, jumlah, harga_satuan, subtotal, keterangan) VALUES (?, ?, ?, ?, ROUND(CAST(? AS DECIMAL(15, 2)) * ?, 2), ?)');
+            $insert->execute([$kode_barang, $type, $quantity, $unitPrice, $unitPrice, $quantity, $keterangan !== '' ? $keterangan : null]);
             $pdo->commit();
 
             $_SESSION['transaction_notice'] = $product['nama_barang'] . ' · ' . number_format($quantity) . ' ' . $product['satuan'];
@@ -68,7 +69,7 @@ if (isset($_SESSION['transaction_notice'])) {
     unset($_SESSION['transaction_notice']);
 }
 
-$recentQuery = $pdo->prepare('SELECT t.jumlah, t.keterangan, t.tanggal_transaksi, b.nama_barang, b.kode_barang, b.satuan FROM transaksi t JOIN barang b ON b.kode_barang = t.kode_barang WHERE t.tipe_transaksi = ? ORDER BY t.tanggal_transaksi DESC, t.id DESC');
+$recentQuery = $pdo->prepare('SELECT t.jumlah, t.harga_satuan, t.subtotal, t.keterangan, t.tanggal_transaksi, b.nama_barang, b.kode_barang, b.satuan FROM transaksi t JOIN barang b ON b.kode_barang = t.kode_barang WHERE t.tipe_transaksi = ? ORDER BY t.tanggal_transaksi DESC, t.id DESC');
 $recentQuery->execute([$type]);
 $recent_transactions = $recentQuery->fetchAll(PDO::FETCH_ASSOC);
 ?>
@@ -126,7 +127,7 @@ $recent_transactions = $recentQuery->fetchAll(PDO::FETCH_ASSOC);
                         <div>
                             <label for="kode_barang" class="mb-1.5 block text-sm font-medium text-slate-700">Kode barang / barcode</label>
                             <div class="flex gap-2">
-                                <input id="kode_barang" name="kode_barang" type="text" value="<?= $escape($kode_barang); ?>" maxlength="50" autocomplete="off" required class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" placeholder="SKU dari hasil scan">
+                                <input id="kode_barang" name="kode_barang" type="text" value="<?= $escape($kode_barang); ?>" maxlength="50" autocomplete="off" required class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" placeholder="SKU dari hasil scan" readonly>
                                 <button id="open-barcode-scan" type="button" class="shrink-0 rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-emerald-700 hover:text-emerald-800">Buka kamera</button>
                             </div>
                             <p id="barcode-scan-support" class="mt-1.5 text-xs text-slate-500" aria-live="polite">Scan memakai kamera. Izinkan akses kamera saat diminta.</p>
@@ -159,20 +160,22 @@ $recent_transactions = $recentQuery->fetchAll(PDO::FETCH_ASSOC);
                 <section class="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-labelledby="recent-heading">
                     <div class="border-b border-slate-200 px-4 py-3 sm:px-5"><h2 id="recent-heading" class="text-sm font-semibold text-slate-800">Riwayat barang masuk</h2></div>
                     <div class="overflow-x-auto">
-                        <table class="w-full min-w-[680px] border-collapse text-left" data-table-tools data-page-size="10" data-page-sizes="10,25,50,100" data-date-column="4">
-                            <thead><tr class="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500"><th class="px-4 py-3">Barang</th><th class="px-4 py-3">Jumlah</th><th class="px-4 py-3">Keterangan</th><th class="px-4 py-3">Waktu</th></tr></thead>
+                        <table class="w-full min-w-[900px] border-collapse text-left" data-table-tools data-page-size="10" data-page-sizes="10,25,50,100" data-date-column="6">
+                            <thead><tr class="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500"><th class="px-4 py-3">Barang</th><th class="px-4 py-3">Jumlah</th><th class="px-4 py-3">Harga satuan</th><th class="px-4 py-3">Subtotal</th><th class="px-4 py-3">Keterangan</th><th class="px-4 py-3">Waktu</th></tr></thead>
                             <tbody class="divide-y divide-slate-100 text-sm">
                                 <?php if ($recent_transactions): ?>
                                     <?php foreach ($recent_transactions as $transaction): ?>
                                         <tr>
                                             <td class="px-4 py-3.5"><p class="font-semibold text-slate-900"><?= $escape($transaction['nama_barang']); ?></p><p class="mt-1 font-mono text-xs text-slate-500"><?= $escape($transaction['kode_barang']); ?></p></td>
                                             <td class="whitespace-nowrap px-4 py-3.5 font-semibold tabular-nums text-emerald-700" data-sort-value="<?= (int) $transaction['jumlah']; ?>">+<?= number_format((int) $transaction['jumlah']); ?> <span class="text-xs font-normal text-slate-500"><?= $escape($transaction['satuan']); ?></span></td>
+                                            <td class="whitespace-nowrap px-4 py-3.5 tabular-nums text-slate-600">Rp <?= number_format((float) $transaction['harga_satuan'], 2, ',', '.'); ?></td>
+                                            <td class="whitespace-nowrap px-4 py-3.5 font-semibold tabular-nums text-slate-800">Rp <?= number_format((float) $transaction['subtotal'], 2, ',', '.'); ?></td>
                                             <td class="px-4 py-3.5 text-slate-600"><?= $escape($transaction['keterangan'] ?: '—'); ?></td>
                                             <td class="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500" data-sort-value="<?= (int) strtotime($transaction['tanggal_transaksi']); ?>" data-date="<?= $escape(date('Y-m-d', strtotime($transaction['tanggal_transaksi']))); ?>"><?= $escape(date('d M Y, H:i', strtotime($transaction['tanggal_transaksi']))); ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php else: ?>
-                                    <tr><td colspan="4" class="px-4 py-12 text-center text-sm text-slate-500">Belum ada transaksi barang masuk.</td></tr>
+                                    <tr><td colspan="6" class="px-4 py-12 text-center text-sm text-slate-500">Belum ada transaksi barang masuk.</td></tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>

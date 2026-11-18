@@ -3,10 +3,11 @@ require_once __DIR__ . '/../components/auth.php';
 require_once __DIR__ . '/../config/database.php';
 
 $escape = static fn($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
-$statuses = ['PENDING', 'DIPROSES', 'SELESAI', 'DIBATALKAN'];
+$statuses = ['PENDING', 'DIPROSES', 'MENUNGGU_PEMERIKSAAN', 'SELESAI', 'DIBATALKAN'];
 $statusStyles = [
     'PENDING' => 'bg-amber-50 text-amber-800',
     'DIPROSES' => 'bg-sky-50 text-sky-800',
+    'MENUNGGU_PEMERIKSAAN' => 'bg-violet-50 text-violet-800',
     'SELESAI' => 'bg-emerald-50 text-emerald-800',
     'DIBATALKAN' => 'bg-rose-50 text-rose-800',
 ];
@@ -67,7 +68,7 @@ $selectedId = filter_var($_GET['detail'] ?? null, FILTER_VALIDATE_INT);
 $selectedOrder = null;
 $orderItems = [];
 if ($selectedId !== false && $selectedId !== null && $selectedId > 0) {
-    $findOrder = $pdo->prepare('SELECT p.id, p.kode_pesanan, p.nama_pemesan, p.status, p.catatan, p.tanggal_pesanan, p.tanggal_selesai, u.nama AS nama_admin FROM pesanan p INNER JOIN `user` u ON u.id = p.id_admin WHERE p.id = ?');
+    $findOrder = $pdo->prepare('SELECT p.id, p.kode_pesanan, p.nama_pemesan, p.status, p.catatan, p.tanggal_pesanan, p.tanggal_selesai, p.id_operator, u.nama AS nama_admin, op.nama AS nama_operator FROM pesanan p INNER JOIN `user` u ON u.id = p.id_admin LEFT JOIN `user` op ON op.id = p.id_operator WHERE p.id = ?');
     $findOrder->execute([$selectedId]);
     $selectedOrder = $findOrder->fetch(PDO::FETCH_ASSOC) ?: null;
     if ($selectedOrder) {
@@ -116,7 +117,7 @@ $processed = ($_GET['processed'] ?? '') === '1';
                     <?php if ($selectedOrder): ?><a href="operator_pesanan.php" class="text-sm font-semibold text-emerald-800 underline decoration-emerald-300 underline-offset-4">Kembali ke daftar pesanan</a><?php endif; ?>
                 </header>
 
-                <?php if ($processed): ?><div class="mb-5 border-l-4 border-emerald-600 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">Barang keluar berhasil dicatat dan progres pesanan diperbarui.</div><?php endif; ?>
+                <?php if ($processed): ?><div class="mb-5 border-l-4 border-violet-600 bg-violet-50 px-4 py-3 text-sm text-violet-900" role="status">Barang keluar berhasil dicatat. Pesanan menunggu pemeriksaan Checker.</div><?php endif; ?>
                 <?php if ($cancelled): ?><div class="mb-5 border-l-4 border-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">Pesanan berhasil dibatalkan.</div><?php endif; ?>
                 <?php if ($errors): ?><div class="mb-5 border-l-4 border-rose-600 bg-rose-50 px-4 py-3 text-sm text-rose-900" role="alert"><?php foreach ($errors as $error): ?><p><?= $escape($error); ?></p><?php endforeach; ?></div><?php endif; ?>
 
@@ -131,6 +132,7 @@ $processed = ($_GET['processed'] ?? '') === '1';
                         <dl class="grid gap-x-6 gap-y-4 px-4 py-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
                             <div><dt class="text-xs font-medium text-slate-500">Tanggal dibuat</dt><dd class="mt-1 text-sm text-slate-800"><?= $escape(date('d M Y, H:i', strtotime($selectedOrder['tanggal_pesanan']))); ?></dd></div>
                             <div><dt class="text-xs font-medium text-slate-500">Dibuat oleh</dt><dd class="mt-1 text-sm text-slate-800"><?= $escape($selectedOrder['nama_admin']); ?></dd></div>
+                            <div><dt class="text-xs font-medium text-slate-500">Operator</dt><dd class="mt-1 text-sm text-slate-800"><?= $escape($selectedOrder['nama_operator'] ?: 'Belum ditugaskan'); ?></dd></div>
                             <div class="sm:col-span-2"><dt class="text-xs font-medium text-slate-500">Keterangan pesanan</dt><dd class="mt-1 text-sm text-slate-800"><?= $selectedOrder['catatan'] !== null && $selectedOrder['catatan'] !== '' ? nl2br($escape($selectedOrder['catatan'])) : 'Tidak ada catatan'; ?></dd></div>
                         </dl>
                     </section>
@@ -165,6 +167,8 @@ $processed = ($_GET['processed'] ?? '') === '1';
                             <?php if (!$orderItems): ?><p class="px-5 py-12 text-center text-sm text-slate-500">Pesanan ini belum memiliki detail barang.</p><?php endif; ?>
                         </div>
                     </section>
+
+                    <?php if ($selectedOrder['status'] === 'SELESAI'): ?><p class="mt-5 border-y border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Pesanan sudah diperiksa Checker dan selesai.</p><?php endif; ?>
                 <?php else: ?>
                     <section class="mb-5 border-y border-slate-200 bg-white px-4 py-4 sm:px-5">
                         <form method="GET" class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
@@ -177,7 +181,7 @@ $processed = ($_GET['processed'] ?? '') === '1';
                         <?php foreach ($orders as $order): ?>
                             <?php $progress = (int) $order['jumlah_diminta'] > 0 ? min(100, (int) round((int) $order['jumlah_diambil'] / (int) $order['jumlah_diminta'] * 100)) : 0; ?>
                             <article class="overflow-hidden rounded-lg border border-slate-200 bg-white transition hover:border-emerald-400 hover:shadow-sm">
-                                <div class="h-1 <?= $order['status'] === 'PENDING' ? 'bg-amber-400' : ($order['status'] === 'DIPROSES' ? 'bg-sky-500' : ($order['status'] === 'SELESAI' ? 'bg-emerald-600' : 'bg-rose-400')); ?>"></div>
+                                <div class="h-1 <?= $order['status'] === 'PENDING' ? 'bg-amber-400' : ($order['status'] === 'DIPROSES' ? 'bg-sky-500' : ($order['status'] === 'MENUNGGU_PEMERIKSAAN' ? 'bg-violet-500' : ($order['status'] === 'SELESAI' ? 'bg-emerald-600' : 'bg-rose-400'))); ?>"></div>
                                 <div class="p-4 sm:p-5">
                                     <div class="flex items-start justify-between gap-3">
                                         <div class="min-w-0"><p class="text-[11px] font-semibold uppercase text-slate-500">ID Pesanan #<?= (int) $order['id']; ?></p><h2 class="mt-1 truncate font-mono text-sm font-bold text-slate-900"><?= $escape($order['kode_pesanan']); ?></h2></div>

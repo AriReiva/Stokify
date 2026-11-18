@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS transaksi (
     kode_barang VARCHAR(50) NOT NULL,
     tipe_transaksi ENUM('MASUK', 'KELUAR', 'RETURN') NOT NULL,
     jumlah INT NOT NULL,
+    harga_satuan DECIMAL(15, 2) NOT NULL DEFAULT 0,
+    subtotal DECIMAL(15, 2) NOT NULL DEFAULT 0,
     keterangan TEXT,
     tanggal_transaksi TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (kode_barang) REFERENCES barang(kode_barang) ON DELETE CASCADE
@@ -48,11 +50,17 @@ CREATE TABLE IF NOT EXISTS pesanan (
     kode_pesanan VARCHAR(50) UNIQUE NOT NULL,
     nama_pemesan VARCHAR(100) NOT NULL,   
     id_admin INT NOT NULL,                    
-    status ENUM('PENDING','DIPROSES', 'SELESAI', 'DIBATALKAN') NOT NULL DEFAULT 'DIPROSES',
+    status ENUM('PENDING', 'DIPROSES', 'MENUNGGU_PEMERIKSAAN', 'SELESAI', 'DIBATALKAN') NOT NULL DEFAULT 'PENDING',
     catatan TEXT,
+    id_operator INT NULL,
+    id_checker INT NULL,
     tanggal_pesanan TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     tanggal_selesai TIMESTAMP NULL,
-    FOREIGN KEY (id_admin) REFERENCES user(id)
+    tanggal_diperiksa TIMESTAMP NULL,
+    catatan_pemeriksaan TEXT,
+    FOREIGN KEY (id_admin) REFERENCES user(id),
+    FOREIGN KEY (id_operator) REFERENCES `user`(id),
+    FOREIGN KEY (id_checker) REFERENCES `user`(id)
 );
 
 -- 2. Tabel Detail Item Pesanan
@@ -67,7 +75,31 @@ CREATE TABLE IF NOT EXISTS detail_pesanan (
     FOREIGN KEY (kode_barang) REFERENCES barang(kode_barang)
 );
 
--- 3. Opsional: Tambah referensi id_pesanan di tabel transaksi
+CREATE TABLE IF NOT EXISTS retur_pesanan (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    kode_retur VARCHAR(50) UNIQUE NOT NULL,
+    id_pesanan INT NOT NULL,
+    id_checker INT NOT NULL,
+    alasan TEXT NOT NULL,
+    tanggal_retur TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (id_pesanan) REFERENCES pesanan(id),
+    FOREIGN KEY (id_checker) REFERENCES `user`(id)
+);
+
+CREATE TABLE IF NOT EXISTS detail_retur_pesanan (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    id_retur INT NOT NULL,
+    id_detail_pesanan INT NOT NULL,
+    jumlah INT NOT NULL,
+    UNIQUE KEY uq_retur_detail (id_retur, id_detail_pesanan),
+    FOREIGN KEY (id_retur) REFERENCES retur_pesanan(id) ON DELETE CASCADE,
+    FOREIGN KEY (id_detail_pesanan) REFERENCES detail_pesanan(id)
+);
+
 ALTER TABLE transaksi 
 ADD COLUMN id_pesanan INT NULL,
-ADD FOREIGN KEY (id_pesanan) REFERENCES pesanan(id) ON DELETE SET NULL;
+ADD COLUMN id_detail_pesanan INT NULL,
+ADD COLUMN id_detail_retur INT NULL,
+ADD FOREIGN KEY (id_pesanan) REFERENCES pesanan(id) ON DELETE SET NULL,
+ADD FOREIGN KEY (id_detail_pesanan) REFERENCES detail_pesanan(id) ON DELETE SET NULL,
+ADD FOREIGN KEY (id_detail_retur) REFERENCES detail_retur_pesanan(id) ON DELETE SET NULL;

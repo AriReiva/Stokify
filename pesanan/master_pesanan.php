@@ -3,7 +3,7 @@ require_once __DIR__ . '/../components/auth.php';
 require_once __DIR__ . '/../config/database.php';
 
 $escape = static fn($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
-$statuses = ['PENDING', 'DIPROSES', 'SELESAI', 'DIBATALKAN'];
+$statuses = ['PENDING', 'DIPROSES', 'MENUNGGU_PEMERIKSAAN', 'SELESAI', 'DIBATALKAN'];
 $view = ($_GET['view'] ?? 'buat') === 'daftar' ? 'daftar' : 'buat';
 $errors = [];
 $initialCart = [];
@@ -97,16 +97,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
 $created = $view === 'daftar' && ($_GET['created'] ?? '') === '1';
 $selectedOrder = null;
 $orderDetails = [];
+$orderReturns = [];
 if ($view === 'daftar' && isset($_GET['detail'])) {
     $detailId = filter_var($_GET['detail'], FILTER_VALIDATE_INT);
     if ($detailId !== false && $detailId !== null && $detailId > 0) {
-        $findOrder = $pdo->prepare('SELECT p.id, p.kode_pesanan, p.nama_pemesan, p.status, p.catatan, p.tanggal_pesanan, p.tanggal_selesai, u.nama AS nama_admin FROM pesanan p INNER JOIN `user` u ON u.id = p.id_admin WHERE p.id = ?');
+        $findOrder = $pdo->prepare('SELECT p.id, p.kode_pesanan, p.nama_pemesan, p.status, p.catatan, p.catatan_pemeriksaan, p.tanggal_pesanan, p.tanggal_selesai, p.tanggal_diperiksa, u.nama AS nama_admin, op.nama AS nama_operator, checker.nama AS nama_checker FROM pesanan p INNER JOIN `user` u ON u.id = p.id_admin LEFT JOIN `user` op ON op.id = p.id_operator LEFT JOIN `user` checker ON checker.id = p.id_checker WHERE p.id = ?');
         $findOrder->execute([$detailId]);
         $selectedOrder = $findOrder->fetch(PDO::FETCH_ASSOC) ?: null;
         if ($selectedOrder) {
-            $findDetails = $pdo->prepare('SELECT d.kode_barang, b.nama_barang, b.satuan, d.jumlah_diminta, d.jumlah_diambil, d.status FROM detail_pesanan d INNER JOIN barang b ON b.kode_barang = d.kode_barang WHERE d.id_pesanan = ? ORDER BY b.nama_barang ASC');
+            $findDetails = $pdo->prepare('SELECT d.kode_barang, b.nama_barang, b.satuan, d.jumlah_diminta, d.jumlah_diambil, d.status, COALESCE(r.jumlah_diretur, 0) AS jumlah_diretur FROM detail_pesanan d INNER JOIN barang b ON b.kode_barang = d.kode_barang LEFT JOIN (SELECT id_detail_pesanan, SUM(jumlah) AS jumlah_diretur FROM detail_retur_pesanan GROUP BY id_detail_pesanan) r ON r.id_detail_pesanan = d.id WHERE d.id_pesanan = ? ORDER BY b.nama_barang ASC');
             $findDetails->execute([$detailId]);
             $orderDetails = $findDetails->fetchAll(PDO::FETCH_ASSOC);
+            $findReturns = $pdo->prepare('SELECT r.id, r.kode_retur, r.alasan, r.tanggal_retur, u.nama AS checker, b.nama_barang, d.kode_barang, b.satuan, rd.jumlah FROM retur_pesanan r INNER JOIN `user` u ON u.id = r.id_checker INNER JOIN detail_retur_pesanan rd ON rd.id_retur = r.id INNER JOIN detail_pesanan d ON d.id = rd.id_detail_pesanan INNER JOIN barang b ON b.kode_barang = d.kode_barang WHERE r.id_pesanan = ? ORDER BY r.tanggal_retur DESC, r.id DESC, b.nama_barang ASC');
+            $findReturns->execute([$detailId]);
+            foreach ($findReturns->fetchAll(PDO::FETCH_ASSOC) as $returnLine) {
+                $returnId = (int) $returnLine['id'];
+                if (!isset($orderReturns[$returnId])) {
+                    $orderReturns[$returnId] = [
+                        'kode_retur' => $returnLine['kode_retur'],
+                        'alasan' => $returnLine['alasan'],
+                        'tanggal_retur' => $returnLine['tanggal_retur'],
+                        'checker' => $returnLine['checker'],
+                        'items' => [],
+                    ];
+                }
+                $orderReturns[$returnId]['items'][] = $returnLine;
+            }
+            $orderReturns = array_values($orderReturns);
         }
     }
 }
@@ -124,6 +141,7 @@ if ($view === 'buat') {
 $statusStyles = [
     'PENDING' => 'bg-amber-50 text-amber-800',
     'DIPROSES' => 'bg-sky-50 text-sky-800',
+    'MENUNGGU_PEMERIKSAAN' => 'bg-violet-50 text-violet-800',
     'SELESAI' => 'bg-emerald-50 text-emerald-800',
     'DIBATALKAN' => 'bg-rose-50 text-rose-800',
 ];
@@ -194,7 +212,7 @@ $statusStyles = [
                                             <p class="mt-1 truncate font-mono text-xs text-slate-500"><?= $escape($product['kode_barang']); ?> <span class="font-sans">· <?= $escape($product['kategori']); ?></span></p>
                                             <p class="mt-1 text-xs text-slate-500">Stok <?= number_format((int) $product['stok']); ?> <?= $escape($product['satuan']); ?></p>
                                         </div>
-                                        <button type="button" data-add-product class="shrink-0 rounded-md border border-emerald-700 px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50" aria-label="Tambah <?= $escape($product['nama_barang']); ?>">Tambah</button>
+                                        <button type="button" data-add-product class="shrink-0 rounded-md border border-emerald-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-50" aria-label="Tambah <?= $escape($product['nama_barang']); ?>">Tambah</button>
                                     </article>
                                 <?php endforeach; ?>
                                 <?php if (!$products): ?><p class="px-5 py-12 text-center text-sm text-slate-500">Belum ada barang di master barang.</p><?php endif; ?>
@@ -259,18 +277,19 @@ $statusStyles = [
                                 <div><p class="text-xs font-semibold uppercase text-emerald-700">Detail pesanan</p><h2 id="detail-heading" class="mt-1 font-mono text-lg font-bold text-slate-900"><?= $escape($selectedOrder['kode_pesanan']); ?></h2><p class="mt-1 text-sm text-slate-500"><?= $escape($selectedOrder['nama_pemesan']); ?> · dibuat oleh <?= $escape($selectedOrder['nama_admin']); ?></p></div>
                                 <span class="inline-flex w-fit rounded-sm px-2.5 py-1.5 text-xs font-semibold <?= $statusStyles[$selectedOrder['status']] ?? 'bg-slate-100 text-slate-700'; ?>"><?= $escape($selectedOrder['status']); ?></span>
                             </div>
-                            <?php if (!empty($selectedOrder['catatan'])): ?><p class="border-b border-slate-200 px-4 py-3 text-sm text-slate-600 sm:px-5"><?= nl2br($escape($selectedOrder['catatan'])); ?></p><?php endif; ?>
+                            <dl class="grid gap-3 border-b border-slate-200 px-4 py-3 text-sm sm:grid-cols-2 sm:px-5"><div><dt class="text-xs text-slate-500">Operator</dt><dd class="mt-1 text-slate-800"><?= $escape($selectedOrder['nama_operator'] ?: 'Belum ditugaskan'); ?></dd></div><div><dt class="text-xs text-slate-500">Checker</dt><dd class="mt-1 text-slate-800"><?= $escape($selectedOrder['nama_checker'] ?: 'Belum diperiksa'); ?><?= !empty($selectedOrder['tanggal_diperiksa']) ? ' · ' . $escape(date('d M Y, H:i', strtotime($selectedOrder['tanggal_diperiksa']))) : ''; ?></dd></div><?php if (!empty($selectedOrder['catatan'])): ?><div><dt class="text-xs text-slate-500">Catatan pesanan</dt><dd class="mt-1 text-slate-800"><?= nl2br($escape($selectedOrder['catatan'])); ?></dd></div><?php endif; ?><?php if (!empty($selectedOrder['catatan_pemeriksaan'])): ?><div><dt class="text-xs text-slate-500">Catatan pemeriksaan</dt><dd class="mt-1 text-slate-800"><?= nl2br($escape($selectedOrder['catatan_pemeriksaan'])); ?></dd></div><?php endif; ?></dl>
                             <div class="overflow-x-auto">
                                 <table class="w-full min-w-[620px] border-collapse text-left">
-                                    <thead><tr class="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500"><th class="px-4 py-3">Barang</th><th class="px-4 py-3">Diminta</th><th class="px-4 py-3">Diambil</th><th class="px-4 py-3">Status item</th></tr></thead>
+                                    <thead><tr class="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500"><th class="px-4 py-3">Barang</th><th class="px-4 py-3">Diminta</th><th class="px-4 py-3">Diambil</th><th class="px-4 py-3">Diretur</th><th class="px-4 py-3">Status item</th></tr></thead>
                                     <tbody class="divide-y divide-slate-100 text-sm">
                                         <?php foreach ($orderDetails as $detail): ?>
-                                            <tr><td class="px-4 py-3.5"><p class="font-semibold text-slate-900"><?= $escape($detail['nama_barang']); ?></p><p class="mt-1 font-mono text-xs text-slate-500"><?= $escape($detail['kode_barang']); ?></p></td><td class="px-4 py-3.5 font-semibold tabular-nums text-slate-800"><?= number_format((int) $detail['jumlah_diminta']); ?> <span class="text-xs font-normal text-slate-500"><?= $escape($detail['satuan']); ?></span></td><td class="px-4 py-3.5 tabular-nums text-slate-600"><?= number_format((int) $detail['jumlah_diambil']); ?> <span class="text-xs text-slate-500"><?= $escape($detail['satuan']); ?></span></td><td class="px-4 py-3.5 text-xs font-semibold text-slate-600"><?= $escape($detail['status']); ?></td></tr>
+                                            <tr><td class="px-4 py-3.5"><p class="font-semibold text-slate-900"><?= $escape($detail['nama_barang']); ?></p><p class="mt-1 font-mono text-xs text-slate-500"><?= $escape($detail['kode_barang']); ?></p></td><td class="px-4 py-3.5 font-semibold tabular-nums text-slate-800"><?= number_format((int) $detail['jumlah_diminta']); ?> <span class="text-xs font-normal text-slate-500"><?= $escape($detail['satuan']); ?></span></td><td class="px-4 py-3.5 tabular-nums text-slate-600"><?= number_format((int) $detail['jumlah_diambil']); ?> <span class="text-xs text-slate-500"><?= $escape($detail['satuan']); ?></span></td><td class="px-4 py-3.5 tabular-nums text-sky-800"><?= number_format((int) $detail['jumlah_diretur']); ?> <span class="text-xs text-slate-500"><?= $escape($detail['satuan']); ?></span></td><td class="px-4 py-3.5 text-xs font-semibold text-slate-600"><?= $escape($detail['status']); ?></td></tr>
                                         <?php endforeach; ?>
-                                        <?php if (!$orderDetails): ?><tr><td colspan="4" class="px-4 py-10 text-center text-sm text-slate-500">Pesanan ini belum memiliki detail barang.</td></tr><?php endif; ?>
+                                        <?php if (!$orderDetails): ?><tr><td colspan="5" class="px-4 py-10 text-center text-sm text-slate-500">Pesanan ini belum memiliki detail barang.</td></tr><?php endif; ?>
                                     </tbody>
                                 </table>
                             </div>
+                            <section class="border-t border-slate-200" aria-labelledby="admin-return-history-heading"><div class="border-b border-slate-200 px-4 py-3 sm:px-5"><h3 id="admin-return-history-heading" class="text-sm font-semibold text-slate-800">Riwayat retur</h3></div><?php if ($orderReturns): ?><div class="divide-y divide-slate-100"><?php foreach ($orderReturns as $return): ?><article class="px-4 py-3.5 sm:px-5"><div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between"><div><p class="font-mono text-xs font-semibold text-slate-900"><?= $escape($return['kode_retur']); ?></p><p class="mt-1 text-[11px] text-slate-500"><?= $escape(date('d M Y, H:i', strtotime($return['tanggal_retur']))); ?> · checker <?= $escape($return['checker']); ?></p></div><p class="text-xs text-slate-600"><?= nl2br($escape($return['alasan'])); ?></p></div><ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600"><?php foreach ($return['items'] as $returnItem): ?><li><?= $escape($returnItem['nama_barang']); ?>: <strong><?= number_format((int) $returnItem['jumlah']); ?> <?= $escape($returnItem['satuan']); ?></strong></li><?php endforeach; ?></ul></article><?php endforeach; ?></div><?php else: ?><p class="px-4 py-4 text-sm text-slate-500 sm:px-5">Belum ada retur pada pesanan ini.</p><?php endif; ?></section>
                             <div class="border-t border-slate-200 px-4 py-3 text-xs text-slate-500 sm:px-5">Dibuat <?= $escape(date('d M Y, H:i', strtotime($selectedOrder['tanggal_pesanan']))); ?><?php if (!empty($selectedOrder['tanggal_selesai'])): ?> · selesai <?= $escape(date('d M Y, H:i', strtotime($selectedOrder['tanggal_selesai']))); ?><?php endif; ?></div>
                         </section>
                     <?php endif; ?>

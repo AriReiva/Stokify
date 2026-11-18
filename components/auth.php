@@ -27,6 +27,7 @@ function auth_user_can(string $permission): bool
     $permissions = [
         'operator' => ['Operator Gudang'],
         'operator_orders' => ['Operator Gudang'],
+        'checker' => ['Checker Gudang'],
         'master' => ['Admin Gudang'],
         'pesanan' => ['Admin Gudang'],
         'riwayat' => [],
@@ -40,6 +41,7 @@ $currentDirectory = basename(dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $currentPage = basename($_SERVER['SCRIPT_NAME'] ?? '');
 $requiredPermission = match (true) {
     $currentPage === 'operator_pesanan.php' => 'operator_orders',
+    in_array($currentPage, ['checker_pesanan.php', 'retur_pesanan.php'], true) => 'checker',
     in_array($currentDirectory, ['barang', 'roles', 'user'], true) => 'master',
     $currentDirectory === 'pesanan' => 'pesanan',
     in_array($currentDirectory, ['transaksi', 'opname'], true) => 'operator',

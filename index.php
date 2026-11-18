@@ -6,6 +6,10 @@ $escape = static fn($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UT
 $summary = $pdo->query('SELECT COUNT(*) AS total_barang, COALESCE(SUM(stok), 0) AS total_stok, COALESCE(SUM(CASE WHEN stok <= 5 THEN 1 ELSE 0 END), 0) AS stok_rendah, COUNT(DISTINCT kategori) AS total_kategori FROM barang')->fetch(PDO::FETCH_ASSOC);
 $can_view_pending_orders = auth_user_can('operator_orders') || auth_user_can('laporan');
 $pending_orders = $can_view_pending_orders ? (int) $pdo->query("SELECT COUNT(*) FROM pesanan WHERE status = 'PENDING'")->fetchColumn() : 0;
+$can_view_operator_orders = auth_user_can('operator_orders');
+$can_view_checker_orders = auth_user_can('checker');
+$operator_orders = $can_view_operator_orders ? $pdo->query("SELECT id, kode_pesanan, nama_pemesan, status, tanggal_pesanan FROM pesanan WHERE status IN ('PENDING', 'DIPROSES') ORDER BY CASE status WHEN 'PENDING' THEN 0 ELSE 1 END, tanggal_pesanan ASC, id ASC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC) : [];
+$checker_orders = $can_view_checker_orders ? $pdo->query("SELECT id, kode_pesanan, nama_pemesan, tanggal_pesanan FROM pesanan WHERE status = 'MENUNGGU_PEMERIKSAAN' ORDER BY tanggal_pesanan ASC, id ASC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC) : [];
 $low_stock = $pdo->query('SELECT nama_barang, kode_barang, stok, satuan FROM barang WHERE stok <= 5 ORDER BY stok ASC, nama_barang ASC LIMIT 6')->fetchAll(PDO::FETCH_ASSOC);
 $recent_transactions = [];
 if (auth_user_can('riwayat')) {
@@ -33,7 +37,57 @@ if (auth_user_can('riwayat')) {
                     </div>
                 </header>
 
-                <section class="mb-8 grid grid-cols-2 divide-x divide-y divide-slate-200 border-y border-slate-200 bg-white <?= $can_view_pending_orders ? 'sm:grid-cols-5' : 'sm:grid-cols-4'; ?> sm:divide-y-0" aria-label="Ringkasan inventaris">
+                <?php if ($can_view_operator_orders || $can_view_checker_orders): ?>
+                    <section class="mb-8 grid gap-6 <?= $can_view_operator_orders && $can_view_checker_orders ? 'xl:grid-cols-2' : ''; ?>" aria-label="Daftar pesanan">
+                        <?php if ($can_view_operator_orders): ?>
+                            <div>
+                                <div class="mb-3 flex items-center justify-between gap-3">
+                                    <div><h2 class="text-base font-semibold text-slate-900">Pesanan untuk dipenuhi</h2><p class="mt-0.5 text-xs text-slate-500">Pesanan pending dan sedang diproses</p></div>
+                                    <a href="pesanan/operator_pesanan.php" class="text-xs font-semibold text-emerald-800 hover:underline">Buka daftar</a>
+                                </div>
+                                <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                                    <?php if ($operator_orders): ?>
+                                        <ul class="divide-y divide-slate-100">
+                                            <?php foreach ($operator_orders as $order): ?>
+                                                <li><a href="pesanan/operator_pesanan.php?detail=<?= (int) $order['id']; ?>" class="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-slate-50">
+                                                    <div class="min-w-0"><p class="truncate font-mono text-sm font-semibold text-slate-800"><?= $escape($order['kode_pesanan']); ?></p><p class="mt-1 truncate text-xs text-slate-500"><?= $escape($order['nama_pemesan']); ?> · <?= $escape(date('d M Y, H:i', strtotime($order['tanggal_pesanan']))); ?></p></div>
+                                                    <span class="shrink-0 rounded-sm px-2 py-1 text-[11px] font-semibold <?= $order['status'] === 'PENDING' ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800'; ?>"><?= $escape($order['status']); ?></span>
+                                                </a></li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    <?php else: ?>
+                                        <p class="px-4 py-8 text-sm text-slate-500">Tidak ada pesanan pending atau yang sedang diproses.</p>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if ($can_view_checker_orders): ?>
+                            <div>
+                                <div class="mb-3 flex items-center justify-between gap-3">
+                                    <div><h2 class="text-base font-semibold text-slate-900">Pesanan perlu dicek</h2><p class="mt-0.5 text-xs text-slate-500">Menunggu pemeriksaan Checker</p></div>
+                                    <a href="pesanan/checker_pesanan.php" class="text-xs font-semibold text-violet-800 hover:underline">Buka antrean</a>
+                                </div>
+                                <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                                    <?php if ($checker_orders): ?>
+                                        <ul class="divide-y divide-slate-100">
+                                            <?php foreach ($checker_orders as $order): ?>
+                                                <li><a href="pesanan/checker_pesanan.php?detail=<?= (int) $order['id']; ?>" class="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-slate-50">
+                                                    <div class="min-w-0"><p class="truncate font-mono text-sm font-semibold text-slate-800"><?= $escape($order['kode_pesanan']); ?></p><p class="mt-1 truncate text-xs text-slate-500"><?= $escape($order['nama_pemesan']); ?> · <?= $escape(date('d M Y, H:i', strtotime($order['tanggal_pesanan']))); ?></p></div>
+                                                    <span class="shrink-0 rounded-sm bg-violet-50 px-2 py-1 text-[11px] font-semibold text-violet-800">PERLU DICEK</span>
+                                                </a></li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    <?php else: ?>
+                                        <p class="px-4 py-8 text-sm text-slate-500">Tidak ada pesanan yang menunggu pemeriksaan.</p>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+                    </section>
+                <?php endif; ?>
+
+                <section class="mb-8 grid grid-cols-2 divide-x divide-y divide-slate-200 border-y border-slate-200 bg-white <?= $can_view_pending_orders ? 'sm:grid-cols-4' : 'sm:grid-cols-4'; ?> sm:divide-y-0" aria-label="Ringkasan inventaris">
                     <div class="px-4 py-4 sm:px-5">
                         <p class="text-xs font-medium text-slate-500">Jenis barang</p>
                         <p class="mt-1 text-2xl font-semibold tabular-nums text-slate-900"><?= number_format((int) $summary['total_barang']); ?></p>
@@ -50,12 +104,6 @@ if (auth_user_can('riwayat')) {
                         <p class="text-xs font-medium text-slate-500">Stok rendah <span class="text-slate-400">(≤ 5)</span></p>
                         <p class="mt-1 text-2xl font-semibold tabular-nums <?= (int) $summary['stok_rendah'] > 0 ? 'text-amber-700' : 'text-slate-900'; ?>"><?= number_format((int) $summary['stok_rendah']); ?></p>
                     </div>
-                    <?php if ($can_view_pending_orders): ?>
-                    <a href="pesanan/operator_pesanan.php" class="block px-4 py-4 transition hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-600 sm:px-5" aria-label="Lihat <?= number_format($pending_orders); ?> pesanan pending">
-                        <p class="text-xs font-medium text-slate-500">Pesanan pending</p>
-                        <p class="mt-1 text-2xl font-semibold tabular-nums <?= $pending_orders > 0 ? 'text-amber-700' : 'text-slate-900'; ?>"><?= number_format($pending_orders); ?></p>
-                    </a>
-                    <?php endif; ?>
                 </section>
 
                 <div class="grid gap-8 <?= auth_user_can('riwayat') ? 'xl:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)]' : ''; ?>">

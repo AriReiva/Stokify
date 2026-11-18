@@ -17,14 +17,14 @@ $orderContext = null;
 if ($hasOrderContext && ($orderId === false || $detailId === false || $orderId < 1 || $detailId < 1)) {
     $errors[] = 'Konteks pesanan tidak lengkap.';
 } elseif ($hasOrderContext) {
-    $contextQuery = $pdo->prepare('SELECT p.id AS id_pesanan, p.kode_pesanan, p.nama_pemesan, p.status AS status_pesanan, p.catatan AS catatan_pesanan, p.tanggal_pesanan, d.id AS id_detail, d.kode_barang, d.jumlah_diminta, d.jumlah_diambil, d.status AS status_detail, b.nama_barang, b.stok, b.satuan FROM pesanan p INNER JOIN detail_pesanan d ON d.id_pesanan = p.id INNER JOIN barang b ON b.kode_barang = d.kode_barang WHERE p.id = ? AND d.id = ?');
+    $contextQuery = $pdo->prepare('SELECT p.id AS id_pesanan, p.kode_pesanan, p.nama_pemesan, p.status AS status_pesanan, p.id_operator, p.catatan AS catatan_pesanan, p.tanggal_pesanan, d.id AS id_detail, d.kode_barang, d.jumlah_diminta, d.jumlah_diambil, d.status AS status_detail, b.nama_barang, b.stok, b.satuan, b.harga_jual FROM pesanan p INNER JOIN detail_pesanan d ON d.id_pesanan = p.id INNER JOIN barang b ON b.kode_barang = d.kode_barang WHERE p.id = ? AND d.id = ?');
     $contextQuery->execute([$orderId, $detailId]);
     $orderContext = $contextQuery->fetch(PDO::FETCH_ASSOC) ?: null;
     if (!$orderContext) {
         $errors[] = 'Detail barang pada pesanan tidak ditemukan.';
     } else {
         $remaining = max(0, (int) $orderContext['jumlah_diminta'] - (int) $orderContext['jumlah_diambil']);
-        $kode_barang = $orderContext['kode_barang'];
+        // $kode_barang = $orderContext['kode_barang'];
         $jumlah = (string) $remaining;
         $keterangan = 'Barang keluar dari pesanan ' . $orderContext['kode_pesanan'] . ' untuk ' . $orderContext['nama_pemesan'];
     }
@@ -56,14 +56,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->beginTransaction();
             $lockedOrderDetail = null;
             if ($hasOrderContext) {
-                $lockDetail = $pdo->prepare('SELECT p.id, p.kode_pesanan, p.nama_pemesan, p.status AS status_pesanan, d.kode_barang, d.jumlah_diminta, d.jumlah_diambil FROM pesanan p INNER JOIN detail_pesanan d ON d.id_pesanan = p.id WHERE p.id = ? AND d.id = ? FOR UPDATE');
+                $lockDetail = $pdo->prepare('SELECT p.id, p.kode_pesanan, p.nama_pemesan, p.status AS status_pesanan, p.id_operator, d.kode_barang, d.jumlah_diminta, d.jumlah_diambil FROM pesanan p INNER JOIN detail_pesanan d ON d.id_pesanan = p.id WHERE p.id = ? AND d.id = ? FOR UPDATE');
                 $lockDetail->execute([$orderId, $detailId]);
                 $lockedOrderDetail = $lockDetail->fetch(PDO::FETCH_ASSOC);
                 if (!$lockedOrderDetail) {
                     throw new DomainException('Detail pesanan tidak ditemukan. Muat ulang halaman pesanan.');
                 }
-                if (in_array($lockedOrderDetail['status_pesanan'], ['SELESAI', 'DIBATALKAN'], true)) {
+                if (in_array($lockedOrderDetail['status_pesanan'], ['MENUNGGU_PEMERIKSAAN', 'SELESAI', 'DIBATALKAN'], true)) {
                     throw new DomainException('Pesanan ini sudah ditutup dan tidak dapat diproses lagi.');
+                }
+                if ($lockedOrderDetail['id_operator'] !== null && (int) $lockedOrderDetail['id_operator'] !== (int) $_SESSION['auth_user']['id']) {
+                    throw new DomainException('Pesanan ini sedang dikerjakan Operator lain.');
                 }
                 if ($kode_barang !== $lockedOrderDetail['kode_barang']) {
                     throw new DomainException('Barcode tidak cocok dengan barang pada detail pesanan ini.');
@@ -74,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            $productQuery = $pdo->prepare('SELECT kode_barang, nama_barang, stok, satuan FROM barang WHERE kode_barang = ? FOR UPDATE');
+            $productQuery = $pdo->prepare('SELECT kode_barang, nama_barang, stok, satuan, harga_jual FROM barang WHERE kode_barang = ? FOR UPDATE');
             $productQuery->execute([$kode_barang]);
             $product = $productQuery->fetch(PDO::FETCH_ASSOC);
 
@@ -89,22 +92,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $update = $pdo->prepare('UPDATE barang SET stok = ? WHERE kode_barang = ?');
             $update->execute([$currentStock - $quantity, $kode_barang]);
-            $insert = $pdo->prepare('INSERT INTO transaksi (kode_barang, tipe_transaksi, jumlah, keterangan, id_pesanan) VALUES (?, ?, ?, ?, ?)');
+            $unitPrice = (string) $product['harga_jual'];
+            $insert = $pdo->prepare('INSERT INTO transaksi (kode_barang, tipe_transaksi, jumlah, harga_satuan, subtotal, keterangan, id_pesanan, id_detail_pesanan) VALUES (?, ?, ?, ?, ROUND(CAST(? AS DECIMAL(15, 2)) * ?, 2), ?, ?, ?)');
             $transactionNote = $keterangan !== ''
                 ? $keterangan
                 : ($lockedOrderDetail ? 'Barang keluar dari pesanan ' . $lockedOrderDetail['kode_pesanan'] . ' untuk ' . $lockedOrderDetail['nama_pemesan'] : null);
-            $insert->execute([$kode_barang, $type, $quantity, $transactionNote, $hasOrderContext ? $orderId : null]);
+            $insert->execute([$kode_barang, $type, $quantity, $unitPrice, $unitPrice, $quantity, $transactionNote, $hasOrderContext ? $orderId : null, $hasOrderContext ? $detailId : null]);
             if ($lockedOrderDetail) {
                 $updateDetail = $pdo->prepare("UPDATE detail_pesanan SET status = CASE WHEN jumlah_diambil + ? >= jumlah_diminta THEN 'SELESAI' ELSE 'BELUM' END, jumlah_diambil = jumlah_diambil + ? WHERE id = ?");
                 $updateDetail->execute([$quantity, $quantity, $detailId]);
                 $unfinishedQuery = $pdo->prepare("SELECT COUNT(*) FROM detail_pesanan WHERE id_pesanan = ? AND status <> 'SELESAI'");
                 $unfinishedQuery->execute([$orderId]);
                 if ((int) $unfinishedQuery->fetchColumn() === 0) {
-                    $updateOrder = $pdo->prepare("UPDATE pesanan SET status = 'SELESAI', tanggal_selesai = CURRENT_TIMESTAMP WHERE id = ?");
-                    $updateOrder->execute([$orderId]);
+                    $updateOrder = $pdo->prepare("UPDATE pesanan SET status = 'MENUNGGU_PEMERIKSAAN', id_operator = COALESCE(id_operator, ?), id_checker = NULL, tanggal_diperiksa = NULL, catatan_pemeriksaan = NULL WHERE id = ?");
+                    $updateOrder->execute([(int) $_SESSION['auth_user']['id'], $orderId]);
                 } else {
-                    $updateOrder = $pdo->prepare("UPDATE pesanan SET status = 'DIPROSES' WHERE id = ?");
-                    $updateOrder->execute([$orderId]);
+                    $updateOrder = $pdo->prepare("UPDATE pesanan SET status = 'DIPROSES', id_operator = COALESCE(id_operator, ?) WHERE id = ?");
+                    $updateOrder->execute([(int) $_SESSION['auth_user']['id'], $orderId]);
                 }
             }
             $pdo->commit();
@@ -131,7 +135,7 @@ if (isset($_SESSION['transaction_notice'])) {
     unset($_SESSION['transaction_notice']);
 }
 
-$recentQuery = $pdo->prepare('SELECT t.jumlah, t.keterangan, t.tanggal_transaksi, b.nama_barang, b.kode_barang, b.satuan FROM transaksi t JOIN barang b ON b.kode_barang = t.kode_barang WHERE t.tipe_transaksi = ? ORDER BY t.tanggal_transaksi DESC, t.id DESC');
+$recentQuery = $pdo->prepare('SELECT t.jumlah, t.harga_satuan, t.subtotal, t.id_pesanan, t.keterangan, t.tanggal_transaksi, b.nama_barang, b.kode_barang, b.satuan, p.kode_pesanan FROM transaksi t JOIN barang b ON b.kode_barang = t.kode_barang LEFT JOIN pesanan p ON p.id = t.id_pesanan WHERE t.tipe_transaksi = ? ORDER BY t.tanggal_transaksi DESC, t.id DESC');
 $recentQuery->execute([$type]);
 $recent_transactions = $recentQuery->fetchAll(PDO::FETCH_ASSOC);
 ?>
@@ -209,7 +213,7 @@ $recent_transactions = $recentQuery->fetchAll(PDO::FETCH_ASSOC);
                         <div>
                             <label for="kode_barang" class="mb-1.5 block text-sm font-medium text-slate-700">Kode barang / barcode</label>
                             <div class="flex gap-2">
-                                <input id="kode_barang" name="kode_barang" type="text" value="<?= $escape($kode_barang); ?>" maxlength="50" autocomplete="off" required <?= $orderContext ? 'readonly' : ''; ?> class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-rose-700 focus:ring-2 focus:ring-rose-100 read-only:bg-slate-50" placeholder="SKU dari hasil scan">
+                                <input id="kode_barang" name="kode_barang" type="text" value="<?= $escape($kode_barang); ?>" maxlength="50" autocomplete="off" required <?= $orderContext ? 'readonly data-expected-code="' . $escape($orderContext['kode_barang']) . '"' : ''; ?> class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-rose-700 focus:ring-2 focus:ring-rose-100 read-only:bg-slate-50" placeholder="SKU dari hasil scan">
                                 <button id="open-barcode-scan" type="button" class="shrink-0 rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-rose-700 hover:text-rose-800">Buka kamera</button>
                             </div>
                             <p id="barcode-scan-support" class="mt-1.5 text-xs text-slate-500" aria-live="polite">Scan memakai kamera. Izinkan akses kamera saat diminta.</p>
@@ -243,20 +247,23 @@ $recent_transactions = $recentQuery->fetchAll(PDO::FETCH_ASSOC);
                 <section class="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-labelledby="recent-heading">
                     <div class="border-b border-slate-200 px-4 py-3 sm:px-5"><h2 id="recent-heading" class="text-sm font-semibold text-slate-800">Riwayat barang keluar</h2></div>
                     <div class="overflow-x-auto">
-                        <table class="w-full min-w-[680px] border-collapse text-left" data-table-tools data-page-size="10" data-page-sizes="10,25,50,100" data-date-column="4">
-                            <thead><tr class="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500"><th class="px-4 py-3">Barang</th><th class="px-4 py-3">Jumlah</th><th class="px-4 py-3">Keterangan</th><th class="px-4 py-3">Waktu</th></tr></thead>
+                        <table class="w-full min-w-[1080px] border-collapse text-left" data-table-tools data-page-size="10" data-page-sizes="10,25,50,100" data-date-column="7">
+                            <thead><tr class="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500"><th class="px-4 py-3">Barang</th><th class="px-4 py-3">Jumlah</th><th class="px-4 py-3">Harga satuan</th><th class="px-4 py-3">Subtotal</th><th class="px-4 py-3">Pesanan</th><th class="px-4 py-3">Keterangan</th><th class="px-4 py-3">Waktu</th></tr></thead>
                             <tbody class="divide-y divide-slate-100 text-sm">
                                 <?php if ($recent_transactions): ?>
                                     <?php foreach ($recent_transactions as $transaction): ?>
                                         <tr>
                                             <td class="px-4 py-3.5"><p class="font-semibold text-slate-900"><?= $escape($transaction['nama_barang']); ?></p><p class="mt-1 font-mono text-xs text-slate-500"><?= $escape($transaction['kode_barang']); ?></p></td>
                                             <td class="whitespace-nowrap px-4 py-3.5 font-semibold tabular-nums text-rose-700" data-sort-value="<?= -((int) $transaction['jumlah']); ?>">-<?= number_format((int) $transaction['jumlah']); ?> <span class="text-xs font-normal text-slate-500"><?= $escape($transaction['satuan']); ?></span></td>
+                                            <td class="whitespace-nowrap px-4 py-3.5 tabular-nums text-slate-600">Rp <?= number_format((float) $transaction['harga_satuan'], 2, ',', '.'); ?></td>
+                                            <td class="whitespace-nowrap px-4 py-3.5 font-semibold tabular-nums text-slate-800">Rp <?= number_format((float) $transaction['subtotal'], 2, ',', '.'); ?></td>
+                                            <td class="px-4 py-3.5 font-mono text-xs text-slate-600"><?= $escape($transaction['kode_pesanan'] ?: '—'); ?></td>
                                             <td class="px-4 py-3.5 text-slate-600"><?= $escape($transaction['keterangan'] ?: '—'); ?></td>
                                             <td class="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500" data-sort-value="<?= (int) strtotime($transaction['tanggal_transaksi']); ?>" data-date="<?= $escape(date('Y-m-d', strtotime($transaction['tanggal_transaksi']))); ?>"><?= $escape(date('d M Y, H:i', strtotime($transaction['tanggal_transaksi']))); ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php else: ?>
-                                    <tr><td colspan="4" class="px-4 py-12 text-center text-sm text-slate-500">Belum ada transaksi barang keluar.</td></tr>
+                                    <tr><td colspan="7" class="px-4 py-12 text-center text-sm text-slate-500">Belum ada transaksi barang keluar.</td></tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>

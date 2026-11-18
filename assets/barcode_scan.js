@@ -1,5 +1,6 @@
 (() => {
 	const barcodeInput = document.getElementById('kode_barang');
+	const expectedCode = barcodeInput?.dataset.expectedCode?.trim();
 	const countedInput = document.getElementById('jumlah') || document.getElementById('stok_fisik');
 	const scanButton = document.getElementById('open-barcode-scan');
 	const scanDialog = document.getElementById('barcode-scan-dialog');
@@ -43,8 +44,13 @@
 	function handleDetected(result) {
 		const code = result?.codeResult?.code;
 		if (!code || scanCompleted) return;
+		const scannedCode = code.trim();
+		if (expectedCode && scannedCode !== expectedCode) {
+			scanStatus.textContent = 'Barcode tidak cocok dengan barang pesanan. Arahkan barcode yang benar ke kamera.';
+			return;
+		}
 		scanCompleted = true;
-		barcodeInput.value = code.trim();
+		barcodeInput.value = scannedCode;
 		barcodeInput.dispatchEvent(new Event('input', { bubbles: true }));
 		stopCamera();
 		countedInput.focus();
