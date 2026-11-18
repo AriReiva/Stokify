@@ -50,14 +50,6 @@ $navigation = [
         'icon' => '<path d="M6 3h12l2 4H4l2-4Z"/><path d="M4 7v13h16V7M9 11h6m-6 4h6"/>',
     ],
     [
-        'label' => 'Pemeriksaan Pesanan',
-        'href' => $root_path . '/pesanan/checker_pesanan.php',
-        'page' => 'checker_pesanan.php',
-        'module' => 'pesanan',
-        'permission' => 'checker',
-        'icon' => '<path d="M9 12 11 14 15 10"/><circle cx="12" cy="12" r="9"/><path d="M12 3v2m9 7h-2M5 12H3m9 9v-2"/>',
-    ],
-    [
         'label' => 'Riwayat Transaksi',
         'href' => $root_path . '/riwayat.php',
         'page' => 'riwayat.php',
