@@ -24,7 +24,7 @@ if ($hasOrderContext && ($orderId === false || $detailId === false || $orderId <
         $errors[] = 'Detail barang pada pesanan tidak ditemukan.';
     } else {
         $remaining = max(0, (int) $orderContext['jumlah_diminta'] - (int) $orderContext['jumlah_diambil']);
-        $kode_barang = $orderContext['kode_barang'];
+        // $kode_barang = $orderContext['kode_barang'];
         $jumlah = (string) $remaining;
         $keterangan = 'Barang keluar dari pesanan ' . $orderContext['kode_pesanan'] . ' untuk ' . $orderContext['nama_pemesan'];
     }
