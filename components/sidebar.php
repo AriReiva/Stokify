@@ -18,6 +18,22 @@ $navigation = [
         'icon' => '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 4V2m8 2V2M7 9h10M7 13h10M7 17h5"/>',
     ],
     [
+        'label' => 'Barang Masuk',
+        'href' => $root_path . '/transaksi/masuk.php',
+        'page' => 'masuk.php',
+        'module' => 'transaksi',
+        'permission' => 'operator',
+        'icon' => '<path d="M12 19V5m-7 7 7-7 7 7"/><path d="M4 21h16"/>',
+    ],
+    [
+        'label' => 'Stock Opname',
+        'href' => $root_path . '/opname/stock_opname.php',
+        'page' => 'stock_opname.php',
+        'module' => 'opname',
+        'permission' => 'operator',
+        'icon' => '<path d="M4 5h16M4 12h16M4 19h16"/><path d="m7 5 1 1 2-2m4 8 1 1 2-2m-9 8 1 1 2-2"/>',
+    ],
+    [
         'label' => 'Pesanan',
         'href' => $root_path . '/pesanan/master_pesanan.php',
         'page' => 'master_pesanan.php',
@@ -42,6 +58,20 @@ $navigation = [
         'icon' => '<path d="M9 12 11 14 15 10"/><circle cx="12" cy="12" r="9"/><path d="M12 3v2m9 7h-2M5 12H3m9 9v-2"/>',
     ],
     [
+        'label' => 'Riwayat Transaksi',
+        'href' => $root_path . '/riwayat.php',
+        'page' => 'riwayat.php',
+        'permission' => 'riwayat',
+        'icon' => '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+    ],
+    [
+        'label' => 'Laporan',
+        'href' => $root_path . '/laporan.php',
+        'page' => 'laporan.php',
+        'permission' => 'laporan',
+        'icon' => '<path d="M4 19V5m0 14h16"/><path d="m7 15 3-4 3 2 5-6"/><path d="M18 7h-3m3 0v3"/>',
+    ],
+    [
         'label' => 'Master Role',
         'href' => $root_path . '/roles/master_roles.php',
         'page' => 'master_roles.php',
@@ -57,41 +87,11 @@ $navigation = [
         'permission' => 'master',
         'icon' => '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 8v6m3-3h-6"/>',
     ],
-    [
-        'label' => 'Stock Opname',
-        'href' => $root_path . '/opname/stock_opname.php',
-        'page' => 'stock_opname.php',
-        'module' => 'opname',
-        'permission' => 'operator',
-        'icon' => '<path d="M4 5h16M4 12h16M4 19h16"/><path d="m7 5 1 1 2-2m4 8 1 1 2-2m-9 8 1 1 2-2"/>',
-    ],
-    [
-        'label' => 'Barang Masuk',
-        'href' => $root_path . '/transaksi/masuk.php',
-        'page' => 'masuk.php',
-        'module' => 'transaksi',
-        'permission' => 'operator',
-        'icon' => '<path d="M12 19V5m-7 7 7-7 7 7"/><path d="M4 21h16"/>',
-    ],
-    [
-        'label' => 'Riwayat Transaksi',
-        'href' => $root_path . '/riwayat.php',
-        'page' => 'riwayat.php',
-        'permission' => 'riwayat',
-        'icon' => '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
-    ],
-    [
-        'label' => 'Laporan',
-        'href' => $root_path . '/laporan.php',
-        'page' => 'laporan.php',
-        'permission' => 'laporan',
-        'icon' => '<path d="M4 19V5m0 14h16"/><path d="m7 15 3-4 3 2 5-6"/><path d="M18 7h-3m3 0v3"/>',
-    ],
 ];
 ?>
 <aside class="z-20 w-full shrink-0 border-b border-slate-200 bg-white md:sticky md:top-0 md:h-screen md:w-64 md:border-b-0 md:border-r">
     <div class="flex h-full flex-col">
-        <a href="<?= $root_path; ?>/barang/master_barang.php" class="flex items-center gap-3 px-5 py-4 md:px-6 md:py-6">
+        <a href="<?= $root_path; ?>/index.php" class="flex items-center gap-3 px-5 py-4 md:px-6 md:py-6">
             <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5" aria-hidden="true">
                     <path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z"/><path d="m3.5 7.8 8.5 4.4 8.5-4.4M12 12.2V21"/>

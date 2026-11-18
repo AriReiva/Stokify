@@ -144,7 +144,7 @@ $formatDifference = static fn($difference) => ((int) $difference > 0 ? '+' : '')
 						<div>
 							<label for="kode_barang" class="mb-1.5 block text-sm font-medium text-slate-700">Kode barang / barcode</label>
 							<div class="flex gap-2">
-								<input id="kode_barang" name="kode_barang" type="text" value="<?= $escape($kode_barang); ?>" maxlength="50" autocomplete="off" required class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" placeholder="SKU dari hasil scan">
+								<input id="kode_barang" name="kode_barang" type="text" value="<?= $escape($kode_barang); ?>" maxlength="50" autocomplete="off" required class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" placeholder="SKU dari hasil scan" readonly>
 								<button id="open-barcode-scan" type="button" class="shrink-0 rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-emerald-700 hover:text-emerald-800">Buka kamera</button>
 							</div>
 							<p id="barcode-scan-support" class="mt-1.5 text-xs text-slate-500" aria-live="polite">Scan memakai kamera web. Izinkan akses kamera saat diminta.</p>
