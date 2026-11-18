@@ -73,6 +73,7 @@ $roles = $pdo->query('SELECT r.id, r.role, COUNT(u.id) AS total_user FROM roles 
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
     <script src="../assets/master_data_excel.js?v=<?= filemtime(__DIR__ . '/../assets/master_data_excel.js'); ?>" defer></script>
     <script src="../assets/table_tools.js?v=<?= filemtime(__DIR__ . '/../assets/table_tools.js'); ?>" defer></script>
+    <link rel="stylesheet" href="../assets/app.css?v=<?= filemtime(__DIR__ . '/../assets/app.css'); ?>">
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans">
     <div class="min-h-screen md:flex">
@@ -92,7 +93,7 @@ $roles = $pdo->query('SELECT r.id, r.role, COUNT(u.id) AS total_user FROM roles 
                     <div class="mb-5 border-l-4 px-4 py-3 text-sm <?= $notice_type === 'success' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-red-600 bg-red-50 text-red-800'; ?>" role="status"><?= $escape($notice); ?></div>
                 <?php endif; ?>
 
-                <?php master_data_excel_render_tools('master_roles.php', '../templates/roles_template.xls', $excel_config['columns'], $excel_config['filename'], $_SESSION['csrf_token']); ?>
+                <?php master_data_excel_render_tools('master_roles.php', $excel_config['columns'], $excel_config['filename'], $_SESSION['csrf_token']); ?>
 
                 <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
                     <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">

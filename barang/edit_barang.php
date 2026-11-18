@@ -13,7 +13,7 @@ if ($id === false || $id === null || $id < 1) {
     exit('Barang tidak ditemukan.');
 }
 
-$find = $pdo->prepare('SELECT id, kode_barang, nama_barang, kategori, prefix_kategori, stok, satuan FROM barang WHERE id = ?');
+$find = $pdo->prepare('SELECT id, kode_barang, nama_barang, kategori, prefix_kategori, stok, satuan, harga_beli, harga_jual FROM barang WHERE id = ?');
 $find->execute([$id]);
 $form = $find->fetch(PDO::FETCH_ASSOC);
 if (!$form) {
@@ -28,6 +28,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors['general'] = 'Permintaan tidak valid. Muat ulang halaman lalu coba kembali.';
     } else {
         foreach (['kode_barang', 'nama_barang', 'kategori', 'prefix_kategori', 'stok', 'satuan'] as $field) {
+            $form[$field] = trim((string) ($_POST[$field] ?? ''));
+        }
+        foreach (['harga_beli', 'harga_jual'] as $field) {
             $form[$field] = trim((string) ($_POST[$field] ?? ''));
         }
 
@@ -48,6 +51,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($form['satuan'] === '' || strlen($form['satuan']) > 20) {
             $errors['satuan'] = 'Satuan wajib diisi dan maksimal 20 karakter.';
+        }
+        foreach (['harga_beli' => 'Harga beli', 'harga_jual' => 'Harga jual'] as $field => $label) {
+            if (!preg_match('/^\d{1,13}(?:\.\d{1,2})?$/D', $form[$field])) {
+                $errors[$field] = $label . ' harus berupa angka nol atau lebih dengan maksimal 2 angka desimal.';
+            }
         }
 
         if (!$errors) {
@@ -73,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!$errors) {
             try {
-                $update = $pdo->prepare('UPDATE barang SET kode_barang = ?, nama_barang = ?, kategori = ?, prefix_kategori = ?, stok = ?, satuan = ? WHERE id = ?');
+                $update = $pdo->prepare('UPDATE barang SET kode_barang = ?, nama_barang = ?, kategori = ?, prefix_kategori = ?, stok = ?, satuan = ?, harga_beli = ?, harga_jual = ? WHERE id = ?');
                 $update->execute([
                     $form['kode_barang'],
                     $form['nama_barang'],
@@ -81,6 +89,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     strtoupper($form['prefix_kategori']),
                     (int) $form['stok'],
                     $form['satuan'],
+                    $form['harga_beli'],
+                    $form['harga_jual'],
                     $id,
                 ]);
                 header('Location: master_barang.php?status=updated');
@@ -105,6 +115,7 @@ $categories = $pdo->query('SELECT DISTINCT kategori FROM barang ORDER BY kategor
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
     <script src="../assets/barcode_preview.js" defer></script>
+    <link rel="stylesheet" href="../assets/app.css?v=<?= filemtime(__DIR__ . '/../assets/app.css'); ?>">
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans">
     <div class="min-h-screen md:flex">
@@ -190,6 +201,22 @@ $categories = $pdo->query('SELECT DISTINCT kategori FROM barang ORDER BY kategor
                                 <label for="satuan" class="mb-1.5 block text-sm font-medium text-slate-700">Satuan <span class="text-red-600">*</span></label>
                                 <input id="satuan" name="satuan" type="text" value="<?= $escape($form['satuan']); ?>" maxlength="20" required class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100">
                                 <?php if (isset($errors['satuan'])): ?><p class="mt-1.5 text-xs text-red-700" role="alert"><?= $escape($errors['satuan']); ?></p><?php endif; ?>
+                            </div>
+                            <div>
+                                <label for="harga_beli" class="mb-1.5 block text-sm font-medium text-slate-700">Harga beli <span class="text-red-600">*</span></label>
+                                <div class="flex rounded-lg border border-slate-300 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-100">
+                                    <span class="flex items-center border-r border-slate-200 px-3 text-sm text-slate-500">Rp</span>
+                                    <input id="harga_beli" name="harga_beli" type="number" value="<?= $escape($form['harga_beli']); ?>" min="0" step="0.01" inputmode="decimal" required class="min-w-0 flex-1 border-0 px-3.5 py-2.5 text-sm outline-none">
+                                </div>
+                                <?php if (isset($errors['harga_beli'])): ?><p class="mt-1.5 text-xs text-red-700" role="alert"><?= $escape($errors['harga_beli']); ?></p><?php endif; ?>
+                            </div>
+                            <div>
+                                <label for="harga_jual" class="mb-1.5 block text-sm font-medium text-slate-700">Harga jual <span class="text-red-600">*</span></label>
+                                <div class="flex rounded-lg border border-slate-300 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-100">
+                                    <span class="flex items-center border-r border-slate-200 px-3 text-sm text-slate-500">Rp</span>
+                                    <input id="harga_jual" name="harga_jual" type="number" value="<?= $escape($form['harga_jual']); ?>" min="0" step="0.01" inputmode="decimal" required class="min-w-0 flex-1 border-0 px-3.5 py-2.5 text-sm outline-none">
+                                </div>
+                                <?php if (isset($errors['harga_jual'])): ?><p class="mt-1.5 text-xs text-red-700" role="alert"><?= $escape($errors['harga_jual']); ?></p><?php endif; ?>
                             </div>
                         </div>
                     </section>

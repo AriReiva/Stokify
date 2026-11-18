@@ -91,6 +91,7 @@ $formatDifference = static fn($difference) => ((int) $difference > 0 ? '+' : '')
 	<script src="https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js" defer></script>
 	<script src="../assets/barcode_scan.js?v=<?= filemtime(__DIR__ . '/../assets/barcode_scan.js'); ?>" defer></script>
 	<script src="../assets/table_tools.js?v=<?= filemtime(__DIR__ . '/../assets/table_tools.js'); ?>" defer></script>
+	<link rel="stylesheet" href="../assets/app.css?v=<?= filemtime(__DIR__ . '/../assets/app.css'); ?>">
 	<style>
 		#barcode-camera { position: relative; overflow: hidden; }
 		#barcode-camera video,

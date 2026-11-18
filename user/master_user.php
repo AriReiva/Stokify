@@ -77,14 +77,14 @@ $total_users = (int) $pdo->query('SELECT COUNT(*) FROM `user`')->fetchColumn();
 ?>
 <!DOCTYPE html>
 <html lang="id">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Master User - Stokify</title><script src="https://cdn.tailwindcss.com"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script><script src="../assets/master_data_excel.js?v=<?= filemtime(__DIR__ . '/../assets/master_data_excel.js'); ?>" defer></script><script src="../assets/table_tools.js?v=<?= filemtime(__DIR__ . '/../assets/table_tools.js'); ?>" defer></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Master User - Stokify</title><script src="https://cdn.tailwindcss.com"></script><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script><script src="../assets/master_data_excel.js?v=<?= filemtime(__DIR__ . '/../assets/master_data_excel.js'); ?>" defer></script><script src="../assets/table_tools.js?v=<?= filemtime(__DIR__ . '/../assets/table_tools.js'); ?>" defer></script><link rel="stylesheet" href="../assets/app.css?v=<?= filemtime(__DIR__ . '/../assets/app.css'); ?>"></head>
 <body class="bg-slate-50 text-slate-800 font-sans">
     <div class="min-h-screen md:flex">
         <?php require __DIR__ . '/../components/sidebar.php'; ?>
         <main class="min-w-0 flex-1"><div class="mx-auto max-w-7xl px-4 py-6 md:px-8 md:py-8">
             <header class="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p class="mb-1 text-xs font-semibold uppercase text-emerald-700">Workspace / Pengaturan</p><h1 class="text-2xl font-bold tracking-tight text-slate-900">Master user</h1><p class="mt-1 text-sm text-slate-500">Kelola data user dan role yang digunakan.</p></div><a href="tambah_user.php" class="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-800"><span class="text-lg leading-none">+</span> Tambah user</a></header>
             <?php if ($notice !== ''): ?><div class="mb-5 border-l-4 px-4 py-3 text-sm <?= $notice_type === 'success' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-red-600 bg-red-50 text-red-800'; ?>" role="status"><?= $escape($notice); ?></div><?php endif; ?>
-            <?php master_data_excel_render_tools('master_user.php', '../templates/users_template.xls', $excel_config['columns'], $excel_config['filename'], $_SESSION['csrf_token']); ?>
+            <?php master_data_excel_render_tools('master_user.php', $excel_config['columns'], $excel_config['filename'], $_SESSION['csrf_token']); ?>
             <p class="mb-5 text-xs text-slate-500">Isi password untuk setiap user baru. Password tidak disertakan dalam file ekspor.</p>
             <section class="mb-7 border-y border-slate-200 bg-white px-4 py-4 sm:px-5"><p class="text-xs font-medium text-slate-500">Total user</p><p class="mt-1 text-xl font-semibold tabular-nums text-slate-900"><?= number_format($total_users); ?></p></section>
             <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">

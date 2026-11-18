@@ -68,7 +68,18 @@ function master_data_excel_handle(PDO $pdo, array $config): void
     }
     $quotedColumns = implode(', ', array_map(static fn($column) => '`' . $column . '`', $insertColumns));
     $placeholders = implode(', ', array_fill(0, count($insertColumns), '?'));
-    $insert = $pdo->prepare('INSERT INTO `' . $table . '` (' . $quotedColumns . ') VALUES (' . $placeholders . ')');
+    $insertSql = 'INSERT INTO `' . $table . '` (' . $quotedColumns . ') VALUES (' . $placeholders . ')';
+    $upsertUpdateColumns = $config['upsert_update_columns'] ?? [];
+    foreach ($upsertUpdateColumns as $column) {
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', (string) $column) || !in_array($column, $insertColumns, true)) {
+            throw new InvalidArgumentException('Nama kolom pembaruan import tidak valid.');
+        }
+    }
+    if ($upsertUpdateColumns) {
+        $updates = array_map(static fn($column) => '`' . $column . '` = VALUES(`' . $column . '`)', $upsertUpdateColumns);
+        $insertSql .= ' ON DUPLICATE KEY UPDATE ' . implode(', ', $updates);
+    }
+    $insert = $pdo->prepare($insertSql);
     $required = $config['required'] ?? $inputColumns;
     $maxLengths = $config['max_lengths'] ?? [];
     $validator = $config['validate_row'] ?? null;
@@ -152,13 +163,17 @@ function master_data_excel_handle(PDO $pdo, array $config): void
     exit;
 }
 
-function master_data_excel_render_tools(string $pageUrl, string $templateUrl, array $headers, string $filename, string $csrfToken): void
+function master_data_excel_render_tools(string $pageUrl, array $headers, string $filename, string $csrfToken, ?string $templateUrl = null): void
 {
     $exportUrl = $pageUrl . (str_contains($pageUrl, '?') ? '&' : '?') . 'excel_action=export_json';
     ?>
-    <section class="mb-5 flex flex-col gap-4 border-y border-slate-200 bg-white px-4 py-4 sm:flex-row sm:items-end sm:justify-between sm:px-5" data-master-excel data-export-url="<?= master_data_excel_escape($exportUrl); ?>" data-template-url="<?= master_data_excel_escape($templateUrl); ?>" data-headers="<?= master_data_excel_escape(json_encode(array_values($headers), JSON_UNESCAPED_UNICODE)); ?>" data-filename="<?= master_data_excel_escape($filename); ?>">
+    <section class="mb-5 flex flex-col gap-4 border-y border-slate-200 bg-white px-4 py-4 sm:flex-row sm:items-end sm:justify-between sm:px-5" data-master-excel data-export-url="<?= master_data_excel_escape($exportUrl); ?>" data-headers="<?= master_data_excel_escape(json_encode(array_values($headers), JSON_UNESCAPED_UNICODE)); ?>" data-filename="<?= master_data_excel_escape($filename); ?>">
         <div class="flex flex-wrap gap-2">
-            <a href="<?= master_data_excel_escape($templateUrl); ?>" download class="inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-emerald-700 hover:text-emerald-800">Unduh template</a>
+            <?php if ($templateUrl !== null): ?>
+                <a href="<?= master_data_excel_escape($templateUrl); ?>" download class="inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-emerald-700 hover:text-emerald-800">Unduh template</a>
+            <?php else: ?>
+            <button type="button" data-template-button class="inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-emerald-700 hover:text-emerald-800">Unduh template</button>
+            <?php endif; ?>
             <button type="button" data-export-button class="inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-emerald-700 hover:text-emerald-800">Export Excel</button>
         </div>
         <form data-import-form data-import-url="<?= master_data_excel_escape($pageUrl); ?>" class="flex flex-col gap-2 sm:flex-row sm:items-end">

@@ -16,8 +16,10 @@ $excel_config = [
         'prefix_kategori' => 'Prefix Kategori',
         'stok' => 'Stok',
         'satuan' => 'Satuan',
+        'harga_beli' => 'Harga Beli',
+        'harga_jual' => 'Harga Jual',
     ],
-    'required' => ['kode_barang', 'nama_barang', 'kategori', 'prefix_kategori', 'stok', 'satuan'],
+    'required' => ['kode_barang', 'nama_barang', 'kategori', 'prefix_kategori', 'stok', 'satuan', 'harga_beli', 'harga_jual'],
     'max_lengths' => [
         'kode_barang' => 50,
         'nama_barang' => 100,
@@ -25,6 +27,7 @@ $excel_config = [
         'prefix_kategori' => 10,
         'satuan' => 20,
     ],
+    'upsert_update_columns' => ['nama_barang', 'kategori', 'prefix_kategori', 'stok', 'satuan', 'harga_beli', 'harga_jual'],
     'validate_row' => static function (array $row) {
         if (!preg_match('/^[\x20-\x7E]+$/D', $row['kode_barang'])) {
             return 'Kode Barang harus berisi karakter ASCII yang dapat dicetak.';
@@ -32,17 +35,26 @@ $excel_config = [
         if (filter_var($row['stok'], FILTER_VALIDATE_INT) === false || (int) $row['stok'] < 0) {
             return 'Stok harus berupa angka bulat nol atau lebih.';
         }
+        foreach (['harga_beli', 'harga_jual'] as $column) {
+            if (!preg_match('/^\d{1,13}(?:\.\d{1,2})?$/D', $row[$column])) {
+                return 'Harga beli dan harga jual harus berupa angka nol atau lebih dengan maksimal 2 angka desimal.';
+            }
+        }
 
         return '';
     },
-    'insert_columns' => ['kode_barang', 'nama_barang', 'kategori', 'prefix_kategori', 'stok', 'satuan'],
+    'insert_columns' => ['kode_barang', 'nama_barang', 'kategori', 'prefix_kategori', 'stok', 'satuan', 'harga_beli', 'harga_jual'],
     'transform_row' => static function (array $row) {
         $row['prefix_kategori'] = strtoupper($row['prefix_kategori']);
         $row['stok'] = (int) $row['stok'];
+        foreach (['harga_beli', 'harga_jual'] as $column) {
+            [$integer, $fraction] = array_pad(explode('.', $row[$column], 2), 2, '');
+            $row[$column] = $integer . '.' . str_pad($fraction, 2, '0');
+        }
 
         return $row;
     },
-    'export_query' => "SELECT kode_barang, nama_barang, kategori, prefix_kategori, stok, satuan FROM barang ORDER BY id DESC",
+    'export_query' => "SELECT kode_barang, nama_barang, kategori, prefix_kategori, stok, satuan, harga_beli, harga_jual FROM barang ORDER BY id DESC",
     'filename' => 'barang',
 ];
 master_data_excel_handle($pdo, $excel_config);
@@ -90,7 +102,7 @@ $category_filter = trim((string) ($_GET['kategori'] ?? ''));
 $categories = $pdo->query('SELECT DISTINCT kategori FROM barang ORDER BY kategori ASC')->fetchAll(PDO::FETCH_COLUMN);
 $summary = $pdo->query('SELECT COUNT(*) AS total_barang, COALESCE(SUM(stok), 0) AS total_stok, COALESCE(SUM(CASE WHEN stok <= 5 THEN 1 ELSE 0 END), 0) AS stok_menipis FROM barang')->fetch(PDO::FETCH_ASSOC);
 
-$sql = 'SELECT id, kode_barang, nama_barang, kategori, stok, satuan, tanggal_ditambahkan FROM barang WHERE 1 = 1';
+$sql = 'SELECT id, kode_barang, nama_barang, kategori, stok, satuan, harga_beli, harga_jual, tanggal_ditambahkan FROM barang WHERE 1 = 1';
 $params = [];
 if ($search !== '') {
     $sql .= ' AND (nama_barang LIKE ? OR kode_barang LIKE ?)';
@@ -118,6 +130,7 @@ $products = $statement->fetchAll(PDO::FETCH_ASSOC);
     <script src="../assets/barcode_print.js" defer></script>
     <script src="../assets/master_data_excel.js?v=<?= filemtime(__DIR__ . '/../assets/master_data_excel.js'); ?>" defer></script>
     <script src="../assets/table_tools.js?v=<?= filemtime(__DIR__ . '/../assets/table_tools.js'); ?>" defer></script>
+    <link rel="stylesheet" href="../assets/app.css?v=<?= filemtime(__DIR__ . '/../assets/app.css'); ?>">
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans">
     <div class="min-h-screen md:flex">
@@ -139,7 +152,8 @@ $products = $statement->fetchAll(PDO::FETCH_ASSOC);
                     <div class="mb-5 border-l-4 px-4 py-3 text-sm <?= $notice_type === 'success' ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-red-600 bg-red-50 text-red-800'; ?>" role="status"><?= $escape($notice); ?></div>
                 <?php endif; ?>
 
-                <?php master_data_excel_render_tools('master_barang.php', '../templates/barang_template.xls', $excel_config['columns'], $excel_config['filename'], $_SESSION['csrf_token']); ?>
+                <?php master_data_excel_render_tools('master_barang.php', $excel_config['columns'], $excel_config['filename'], $_SESSION['csrf_token']); ?>
+                <p class="-mt-3 mb-5 text-xs text-slate-500">Impor memperbarui barang dengan kode yang sama dan menambahkan kode baru. Stok serta harga akan mengikuti nilai di file.</p>
 
                 <section class="mb-7 grid grid-cols-1 divide-y divide-slate-200 border-y border-slate-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0" aria-label="Ringkasan stok">
                     <div class="px-4 py-4 sm:px-5">
@@ -167,12 +181,14 @@ $products = $statement->fetchAll(PDO::FETCH_ASSOC);
                         <p class="text-xs text-slate-500"><?= number_format(count($products)); ?> hasil</p>
                     </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full min-w-[980px] border-collapse text-left" data-table-tools data-page-size="10" data-page-sizes="10,25,50,100">
+                        <table class="w-full min-w-[1180px] border-collapse text-left" data-table-tools data-page-size="10" data-page-sizes="10,25,50,100">
                             <thead>
                                 <tr class="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
                                     <th class="px-4 py-3">Barang</th>
                                     <th class="px-4 py-3">Kategori</th>
                                     <th class="px-4 py-3">Stok</th>
+                                    <th class="px-4 py-3">Harga beli</th>
+                                    <th class="px-4 py-3">Harga jual</th>
                                     <th class="px-4 py-3">Dibuat</th>
                                     <th class="px-4 py-3" data-no-sort>
                                         <label class="flex items-center gap-2 normal-case">
@@ -196,6 +212,8 @@ $products = $statement->fetchAll(PDO::FETCH_ASSOC);
                                                 <span class="font-semibold tabular-nums <?= (int) $product['stok'] <= 5 ? 'text-amber-700' : 'text-slate-800'; ?>"><?= number_format((int) $product['stok']); ?></span>
                                                 <span class="ml-1 text-xs text-slate-500"><?= $escape($product['satuan']); ?></span>
                                             </td>
+                                            <td class="px-4 py-3.5 font-semibold tabular-nums text-slate-700">Rp <?= number_format((float) $product['harga_beli'], 0, ',', '.'); ?></td>
+                                            <td class="px-4 py-3.5 font-semibold tabular-nums text-emerald-700">Rp <?= number_format((float) $product['harga_jual'], 0, ',', '.'); ?></td>
                                             <td class="px-4 py-3.5 text-xs text-slate-500" data-sort-value="<?= (int) strtotime($product['tanggal_ditambahkan']); ?>"><?= $escape(date('d M Y', strtotime($product['tanggal_ditambahkan']))); ?></td>
                                             <td class="px-4 py-3.5">
                                                 <div class="flex items-center gap-2">
@@ -223,7 +241,7 @@ $products = $statement->fetchAll(PDO::FETCH_ASSOC);
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php else: ?>
-                                    <tr><td colspan="6" class="px-4 py-14 text-center">
+                                    <tr><td colspan="8" class="px-4 py-14 text-center">
                                         <p class="text-sm font-semibold text-slate-700">Belum ada barang yang cocok.</p>
                                         <p class="mt-1 text-sm text-slate-500">Coba ubah pencarian atau tambahkan barang baru.</p>
                                         <a href="tambah_barang.php" class="mt-4 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Tambah barang</a>

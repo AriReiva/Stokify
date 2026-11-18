@@ -49,8 +49,9 @@ $escape = static fn($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UT
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Stokify</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/assets/app.css'); ?>">
 </head>
-<body class="min-h-screen bg-slate-50 text-slate-800">
+<body class="login-page min-h-screen bg-slate-50 text-slate-800">
     <main class="grid min-h-screen md:grid-cols-[minmax(0,1fr)_minmax(360px,0.8fr)]">
         <section class="hidden flex-col justify-between bg-emerald-800 p-10 text-white md:flex lg:p-14">
             <a href="login.php" class="flex items-center gap-3 text-lg font-bold">

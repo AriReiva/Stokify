@@ -23,8 +23,28 @@
 		const sizes = [...new Set([...(pageSizes.length ? pageSizes : [10, 25, 50, 100]), initialPageSize])]
 			.sort((first, second) => first - second);
 		const monthColumn = Number.parseInt(table.dataset.monthColumn || '', 10) - 1;
+		const dateColumn = Number.parseInt(table.dataset.dateColumn || '', 10) - 1;
+		const persistState = table.hasAttribute('data-persist-state');
+		const storageKey = `stokify-table:${table.dataset.stateKey || table.id || window.location.pathname}`;
+		let savedState = {};
+		if (persistState) {
+			try {
+				savedState = JSON.parse(sessionStorage.getItem(storageKey) || '{}') || {};
+			} catch {
+				savedState = {};
+			}
+			const url = new URL(window.location.href);
+			let urlChanged = false;
+			for (const parameter of ['search', 'date_from', 'date_to', 'page', 'page_size', 'status']) {
+				if (url.searchParams.has(parameter)) {
+					url.searchParams.delete(parameter);
+					urlChanged = true;
+				}
+			}
+			if (urlChanged) window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+		}
 		let pageSize = Number.isInteger(initialPageSize) && initialPageSize > 0 ? initialPageSize : 10;
-		let currentPage = 1;
+		let currentPage = Math.max(1, Number.parseInt(savedState.page || '1', 10) || 1);
 		let sortColumn = -1;
 		let sortDirection = 1;
 
@@ -41,6 +61,8 @@
 
 		let monthFrom = null;
 		let monthTo = null;
+		let dateFrom = null;
+		let dateTo = null;
 		if (Number.isInteger(monthColumn) && monthColumn >= 0) {
 			const monthFilters = makeElement('div', 'grid grid-cols-2 gap-2 sm:w-64');
 			const fromLabel = makeElement('label', 'block text-xs font-medium text-slate-600', 'Dari bulan');
@@ -49,12 +71,31 @@
 			monthTo = makeElement('input', 'mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-normal text-slate-800 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100');
 			monthFrom.type = 'month';
 			monthTo.type = 'month';
+			monthFrom.dataset.monthFilterFrom = '';
+			monthTo.dataset.monthFilterTo = '';
 			monthFrom.setAttribute('aria-label', 'Filter dari bulan');
 			monthTo.setAttribute('aria-label', 'Filter sampai bulan');
 			fromLabel.append(monthFrom);
 			toLabel.append(monthTo);
 			monthFilters.append(fromLabel, toLabel);
 			filters.append(monthFilters);
+		}
+		if (Number.isInteger(dateColumn) && dateColumn >= 0) {
+			const dateFilters = makeElement('div', 'grid grid-cols-2 gap-2 sm:w-72');
+			const fromLabel = makeElement('label', 'block text-xs font-medium text-slate-600', 'Dari tanggal');
+			const toLabel = makeElement('label', 'block text-xs font-medium text-slate-600', 'Sampai tanggal');
+			dateFrom = makeElement('input', 'mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-normal text-slate-800 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100');
+			dateTo = makeElement('input', 'mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm font-normal text-slate-800 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100');
+			dateFrom.type = 'date';
+			dateTo.type = 'date';
+			dateFrom.dataset.dateFilterFrom = '';
+			dateTo.dataset.dateFilterTo = '';
+			dateFrom.setAttribute('aria-label', 'Filter dari tanggal');
+			dateTo.setAttribute('aria-label', 'Filter sampai tanggal');
+			fromLabel.append(dateFrom);
+			toLabel.append(dateTo);
+			dateFilters.append(fromLabel, toLabel);
+			filters.append(dateFilters);
 		}
 
 		const actions = makeElement('div', 'flex min-w-0 justify-start md:justify-end');
@@ -65,6 +106,13 @@
 			const option = makeElement('option', '', String(size));
 			option.value = String(size);
 			pageSizeSelect.append(option);
+		}
+		if (persistState) {
+			const urlPageSize = Number.parseInt(savedState.pageSize || '', 10);
+			if (sizes.includes(urlPageSize)) pageSize = urlPageSize;
+			search.value = savedState.search || '';
+			if (dateFrom) dateFrom.value = savedState.dateFrom || '';
+			if (dateTo) dateTo.value = savedState.dateTo || '';
 		}
 		pageSizeSelect.value = String(sizes.includes(pageSize) ? pageSize : sizes[0]);
 		pageSize = Number(pageSizeSelect.value);
@@ -95,6 +143,16 @@
 		tableContainer.insertAdjacentElement('afterend', pagination);
 
 		const headers = Array.from(table.tHead?.rows[0]?.cells || []);
+		const columnFilters = headers.flatMap((header, columnIndex) => {
+			const filter = header.querySelector('[data-table-filter]');
+			return filter ? [{ columnIndex, filter }] : [];
+		});
+		if (persistState) {
+			for (const { filter } of columnFilters) {
+				const parameter = filter.dataset.filterParam;
+				if (parameter) filter.value = savedState.filters?.[parameter] || filter.value;
+			}
+		}
 		for (const [columnIndex, header] of headers.entries()) {
 			if (header.hasAttribute('data-no-sort') || header.querySelector('input, button, select, a')) continue;
 
@@ -132,7 +190,36 @@
 				const month = row.cells[monthColumn]?.dataset.month || '';
 				if (!month || (monthFrom.value && month < monthFrom.value) || (monthTo.value && month > monthTo.value)) return false;
 			}
+			if (dateFrom?.value || dateTo?.value) {
+				const date = row.cells[dateColumn]?.dataset.date || '';
+				if (!date || (dateFrom.value && date < dateFrom.value) || (dateTo.value && date > dateTo.value)) return false;
+			}
+			for (const { columnIndex, filter } of columnFilters) {
+				const value = row.cells[columnIndex]?.dataset.filterValue || row.cells[columnIndex]?.textContent.trim() || '';
+				if (filter.value && value !== filter.value) return false;
+			}
 			return true;
+		}
+
+		function saveState() {
+			if (!persistState) return;
+
+			const state = {
+				search: search.value.trim(),
+				dateFrom: dateFrom?.value || '',
+				dateTo: dateTo?.value || '',
+				page: currentPage,
+				pageSize,
+				filters: {},
+			};
+			for (const { filter } of columnFilters) {
+				if (filter.dataset.filterParam) state.filters[filter.dataset.filterParam] = filter.value;
+			}
+			try {
+				sessionStorage.setItem(storageKey, JSON.stringify(state));
+			} catch {
+				return;
+			}
 		}
 
 		function compareRows(first, second) {
@@ -190,6 +277,7 @@
 				header._sortIndicator.textContent = active ? (sortDirection === 1 ? '↑' : '↓') : '↕';
 				header.setAttribute('aria-sort', active ? (sortDirection === 1 ? 'ascending' : 'descending') : 'none');
 			}
+			saveState();
 		}
 
 		search.addEventListener('input', () => {
@@ -209,6 +297,20 @@
 			currentPage = 1;
 			render();
 		});
+		dateFrom?.addEventListener('change', () => {
+			currentPage = 1;
+			render();
+		});
+		dateTo?.addEventListener('change', () => {
+			currentPage = 1;
+			render();
+		});
+		for (const { filter } of columnFilters) {
+			filter.addEventListener('change', () => {
+				currentPage = 1;
+				render();
+			});
+		}
 		previous.addEventListener('click', () => {
 			currentPage--;
 			render();

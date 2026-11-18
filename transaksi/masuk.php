@@ -82,6 +82,7 @@ $recent_transactions = $recentQuery->fetchAll(PDO::FETCH_ASSOC);
     <script src="https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js" defer></script>
     <script src="../assets/barcode_scan.js?v=<?= filemtime(__DIR__ . '/../assets/barcode_scan.js'); ?>" defer></script>
     <script src="../assets/table_tools.js?v=<?= filemtime(__DIR__ . '/../assets/table_tools.js'); ?>" defer></script>
+    <link rel="stylesheet" href="../assets/app.css?v=<?= filemtime(__DIR__ . '/../assets/app.css'); ?>">
     <style>
         #barcode-camera { position: relative; overflow: hidden; }
         #barcode-camera video,
@@ -158,7 +159,7 @@ $recent_transactions = $recentQuery->fetchAll(PDO::FETCH_ASSOC);
                 <section class="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-labelledby="recent-heading">
                     <div class="border-b border-slate-200 px-4 py-3 sm:px-5"><h2 id="recent-heading" class="text-sm font-semibold text-slate-800">Riwayat barang masuk</h2></div>
                     <div class="overflow-x-auto">
-                        <table class="w-full min-w-[680px] border-collapse text-left" data-table-tools data-page-size="10" data-page-sizes="10,25,50,100" data-month-column="4">
+                        <table class="w-full min-w-[680px] border-collapse text-left" data-table-tools data-page-size="10" data-page-sizes="10,25,50,100" data-date-column="4">
                             <thead><tr class="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500"><th class="px-4 py-3">Barang</th><th class="px-4 py-3">Jumlah</th><th class="px-4 py-3">Keterangan</th><th class="px-4 py-3">Waktu</th></tr></thead>
                             <tbody class="divide-y divide-slate-100 text-sm">
                                 <?php if ($recent_transactions): ?>
@@ -167,7 +168,7 @@ $recent_transactions = $recentQuery->fetchAll(PDO::FETCH_ASSOC);
                                             <td class="px-4 py-3.5"><p class="font-semibold text-slate-900"><?= $escape($transaction['nama_barang']); ?></p><p class="mt-1 font-mono text-xs text-slate-500"><?= $escape($transaction['kode_barang']); ?></p></td>
                                             <td class="whitespace-nowrap px-4 py-3.5 font-semibold tabular-nums text-emerald-700" data-sort-value="<?= (int) $transaction['jumlah']; ?>">+<?= number_format((int) $transaction['jumlah']); ?> <span class="text-xs font-normal text-slate-500"><?= $escape($transaction['satuan']); ?></span></td>
                                             <td class="px-4 py-3.5 text-slate-600"><?= $escape($transaction['keterangan'] ?: '—'); ?></td>
-                                            <td class="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500" data-sort-value="<?= (int) strtotime($transaction['tanggal_transaksi']); ?>" data-month="<?= $escape(date('Y-m', strtotime($transaction['tanggal_transaksi']))); ?>"><?= $escape(date('d M Y, H:i', strtotime($transaction['tanggal_transaksi']))); ?></td>
+                                            <td class="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500" data-sort-value="<?= (int) strtotime($transaction['tanggal_transaksi']); ?>" data-date="<?= $escape(date('Y-m-d', strtotime($transaction['tanggal_transaksi']))); ?>"><?= $escape(date('d M Y, H:i', strtotime($transaction['tanggal_transaksi']))); ?></td>
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php else: ?>

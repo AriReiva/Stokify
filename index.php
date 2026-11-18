@@ -4,8 +4,13 @@ require_once __DIR__ . '/config/database.php';
 
 $escape = static fn($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $summary = $pdo->query('SELECT COUNT(*) AS total_barang, COALESCE(SUM(stok), 0) AS total_stok, COALESCE(SUM(CASE WHEN stok <= 5 THEN 1 ELSE 0 END), 0) AS stok_rendah, COUNT(DISTINCT kategori) AS total_kategori FROM barang')->fetch(PDO::FETCH_ASSOC);
+$can_view_pending_orders = auth_user_can('operator_orders') || auth_user_can('laporan');
+$pending_orders = $can_view_pending_orders ? (int) $pdo->query("SELECT COUNT(*) FROM pesanan WHERE status = 'PENDING'")->fetchColumn() : 0;
 $low_stock = $pdo->query('SELECT nama_barang, kode_barang, stok, satuan FROM barang WHERE stok <= 5 ORDER BY stok ASC, nama_barang ASC LIMIT 6')->fetchAll(PDO::FETCH_ASSOC);
-$recent_transactions = $pdo->query('SELECT t.tipe_transaksi, t.jumlah, t.tanggal_transaksi, b.nama_barang, b.kode_barang, b.satuan FROM transaksi t JOIN barang b ON b.kode_barang = t.kode_barang ORDER BY t.tanggal_transaksi DESC, t.id DESC LIMIT 6')->fetchAll(PDO::FETCH_ASSOC);
+$recent_transactions = [];
+if (auth_user_can('riwayat')) {
+    $recent_transactions = $pdo->query('SELECT t.tipe_transaksi, t.jumlah, t.tanggal_transaksi, b.nama_barang, b.kode_barang, b.satuan FROM transaksi t JOIN barang b ON b.kode_barang = t.kode_barang ORDER BY t.tanggal_transaksi DESC, t.id DESC LIMIT 6')->fetchAll(PDO::FETCH_ASSOC);
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -14,6 +19,7 @@ $recent_transactions = $pdo->query('SELECT t.tipe_transaksi, t.jumlah, t.tanggal
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Home - Stokify</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/assets/app.css'); ?>">
 </head>
 <body class="bg-slate-50 text-slate-800 font-sans">
     <div class="min-h-screen md:flex">
@@ -27,7 +33,7 @@ $recent_transactions = $pdo->query('SELECT t.tipe_transaksi, t.jumlah, t.tanggal
                     </div>
                 </header>
 
-                <section class="mb-8 grid grid-cols-2 divide-x divide-y divide-slate-200 border-y border-slate-200 bg-white sm:grid-cols-4 sm:divide-y-0" aria-label="Ringkasan inventaris">
+                <section class="mb-8 grid grid-cols-2 divide-x divide-y divide-slate-200 border-y border-slate-200 bg-white <?= $can_view_pending_orders ? 'sm:grid-cols-5' : 'sm:grid-cols-4'; ?> sm:divide-y-0" aria-label="Ringkasan inventaris">
                     <div class="px-4 py-4 sm:px-5">
                         <p class="text-xs font-medium text-slate-500">Jenis barang</p>
                         <p class="mt-1 text-2xl font-semibold tabular-nums text-slate-900"><?= number_format((int) $summary['total_barang']); ?></p>
@@ -44,16 +50,22 @@ $recent_transactions = $pdo->query('SELECT t.tipe_transaksi, t.jumlah, t.tanggal
                         <p class="text-xs font-medium text-slate-500">Stok rendah <span class="text-slate-400">(≤ 5)</span></p>
                         <p class="mt-1 text-2xl font-semibold tabular-nums <?= (int) $summary['stok_rendah'] > 0 ? 'text-amber-700' : 'text-slate-900'; ?>"><?= number_format((int) $summary['stok_rendah']); ?></p>
                     </div>
+                    <?php if ($can_view_pending_orders): ?>
+                    <a href="pesanan/operator_pesanan.php" class="block px-4 py-4 transition hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-600 sm:px-5" aria-label="Lihat <?= number_format($pending_orders); ?> pesanan pending">
+                        <p class="text-xs font-medium text-slate-500">Pesanan pending</p>
+                        <p class="mt-1 text-2xl font-semibold tabular-nums <?= $pending_orders > 0 ? 'text-amber-700' : 'text-slate-900'; ?>"><?= number_format($pending_orders); ?></p>
+                    </a>
+                    <?php endif; ?>
                 </section>
 
-                <div class="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)]">
+                <div class="grid gap-8 <?= auth_user_can('riwayat') ? 'xl:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)]' : ''; ?>">
                     <section>
                         <div class="mb-3 flex items-center justify-between gap-3">
                             <div>
                                 <h2 class="text-base font-semibold text-slate-900">Perlu dicek</h2>
                                 <p class="mt-0.5 text-xs text-slate-500">Barang dengan stok 5 atau kurang</p>
                             </div>
-                            <a href="barang/master_barang.php" class="text-xs font-semibold text-emerald-800 hover:underline">Lihat semua</a>
+                            <?php if (auth_user_can('master')): ?><a href="barang/master_barang.php" class="text-xs font-semibold text-emerald-800 hover:underline">Lihat semua</a><?php endif; ?>
                         </div>
                         <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
                             <?php if ($low_stock): ?>
@@ -76,6 +88,7 @@ $recent_transactions = $pdo->query('SELECT t.tipe_transaksi, t.jumlah, t.tanggal
                         </div>
                     </section>
 
+                    <?php if (auth_user_can('riwayat')): ?>
                     <section>
                         <div class="mb-3 flex items-center justify-between gap-3">
                             <div>
@@ -104,6 +117,7 @@ $recent_transactions = $pdo->query('SELECT t.tipe_transaksi, t.jumlah, t.tanggal
                             <?php endif; ?>
                         </div>
                     </section>
+                    <?php endif; ?>
                 </div>
             </div>
         </main>

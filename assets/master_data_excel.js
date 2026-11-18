@@ -8,6 +8,16 @@
     const importButton = root.querySelector('[data-import-button]');
     const normalizeHeader = (value) => String(value ?? '').replace(/^\uFEFF/, '').trim().toLocaleLowerCase();
 
+    const templateButton = root.querySelector('[data-template-button]');
+    if (templateButton) {
+        templateButton.addEventListener('click', () => {
+            const worksheet = XLSX.utils.aoa_to_sheet([headers]);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, 'Data');
+            XLSX.writeFile(workbook, `${root.dataset.filename || 'data-master'}_template.xlsx`);
+        });
+    }
+
     const showResult = (message, isSuccess, details = []) => {
         result.classList.remove('hidden', 'border-red-600', 'bg-red-50', 'text-red-800', 'border-emerald-600', 'bg-emerald-50', 'text-emerald-900');
         result.classList.add('border-l-4', 'px-4', 'py-3', isSuccess ? 'border-emerald-600' : 'border-red-600', isSuccess ? 'bg-emerald-50' : 'bg-red-50', isSuccess ? 'text-emerald-900' : 'text-red-800');
