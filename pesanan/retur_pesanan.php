@@ -8,6 +8,10 @@ $reason = trim((string) ($_POST['alasan'] ?? ''));
 $submittedQuantities = is_array($_POST['jumlah_retur'] ?? null) ? $_POST['jumlah_retur'] : [];
 $returned = ($_GET['returned'] ?? '') === '1';
 $returnCode = (string) ($_GET['kode_retur'] ?? '');
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
 $orderId = filter_var($_POST['id_pesanan'] ?? $_GET['pesanan'] ?? null, FILTER_VALIDATE_INT);
 if ($orderId === false || $orderId === null || $orderId < 1) {
     http_response_code(404);
@@ -92,7 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
             }
 
             $returnCode = 'RET-' . date('Ymd-His') . '-' . strtoupper(bin2hex(random_bytes(3)));
-            $createReturn = $pdo->prepare('INSERT INTO retur_pesanan (kode_retur, id_pesanan, id_checker, alasan) VALUES (?, ?, ?, ?)');
+            $createReturn = $pdo->prepare('INSERT INTO retur_pesanan (kode_retur, id_pesanan, id_operator, alasan) VALUES (?, ?, ?, ?)');
             $createReturn->execute([$returnCode, $orderId, (int) $_SESSION['auth_user']['id'], $reason]);
             $returnId = (int) $pdo->lastInsertId();
             $createReturnDetail = $pdo->prepare('INSERT INTO detail_retur_pesanan (id_retur, id_detail_pesanan, jumlah) VALUES (?, ?, ?)');
@@ -123,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'creat
             }
 
             $pdo->commit();
-            header('Location: checker_pesanan.php?returned=1&pesanan=' . $orderId . '&kode_retur=' . rawurlencode($returnCode));
+            header('Location: operator_pesanan.php?returned=1&pesanan=' . $orderId . '&kode_retur=' . rawurlencode($returnCode));
             exit;
         } catch (DomainException $exception) {
             if ($pdo->inTransaction()) {
@@ -147,7 +151,7 @@ foreach ($returnItems as &$item) {
 }
 unset($item);
 
-$historyQuery = $pdo->prepare('SELECT r.id, r.kode_retur, r.alasan, r.tanggal_retur, u.nama AS checker FROM retur_pesanan r INNER JOIN `user` u ON u.id = r.id_checker WHERE r.id_pesanan = ? ORDER BY r.tanggal_retur DESC, r.id DESC');
+$historyQuery = $pdo->prepare('SELECT r.id, r.kode_retur, r.alasan, r.tanggal_retur, u.nama AS operator FROM retur_pesanan r INNER JOIN `user` u ON u.id = r.id_operator WHERE r.id_pesanan = ? ORDER BY r.tanggal_retur DESC, r.id DESC');
 $historyQuery->execute([$orderId]);
 $returnHistory = $historyQuery->fetchAll(PDO::FETCH_ASSOC);
 ?>
@@ -167,7 +171,7 @@ $returnHistory = $historyQuery->fetchAll(PDO::FETCH_ASSOC);
             <div class="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
                 <header class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div><p class="mb-1 text-xs font-semibold uppercase text-sky-700">Workspace / Retur</p><h1 class="text-2xl font-bold tracking-tight text-slate-900">Retur beberapa barang</h1><p class="mt-1 text-sm text-slate-500">Satu retur dapat memuat beberapa item dari pesanan selesai.</p></div>
-                    <a href="checker_pesanan.php?detail=<?= (int) $order['id']; ?>" class="text-sm font-semibold text-violet-800 underline decoration-violet-300 underline-offset-4">Kembali ke pemeriksaan pesanan</a>
+                    <a href="operator_pesanan.php?detail=<?= (int) $order['id']; ?>" class="text-sm font-semibold text-emerald-800 underline decoration-emerald-300 underline-offset-4">Kembali ke pesanan operator</a>
                 </header>
 
                 <section class="mb-6 border-y border-slate-200 bg-white" aria-labelledby="order-summary-heading">
@@ -205,7 +209,7 @@ $returnHistory = $historyQuery->fetchAll(PDO::FETCH_ASSOC);
                         <div class="divide-y divide-slate-200">
                             <?php foreach ($returnHistory as $return): ?>
                                 <?php $returnItemsQuery = $pdo->prepare('SELECT b.nama_barang, d.kode_barang, b.satuan, rd.jumlah FROM detail_retur_pesanan rd INNER JOIN detail_pesanan d ON d.id = rd.id_detail_pesanan INNER JOIN barang b ON b.kode_barang = d.kode_barang WHERE rd.id_retur = ? ORDER BY b.nama_barang ASC'); $returnItemsQuery->execute([$return['id']]); $returnLines = $returnItemsQuery->fetchAll(PDO::FETCH_ASSOC); ?>
-                                <article class="px-4 py-4 sm:px-5"><div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><div><h3 class="font-mono text-sm font-semibold text-slate-900"><?= $escape($return['kode_retur']); ?></h3><p class="mt-1 text-xs text-slate-500"><?= $escape(date('d M Y, H:i', strtotime($return['tanggal_retur']))); ?> · checker <?= $escape($return['checker']); ?></p></div><p class="text-sm text-slate-700"><?= nl2br($escape($return['alasan'])); ?></p></div><ul class="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600"><?php foreach ($returnLines as $line): ?><li><?= $escape($line['nama_barang']); ?> <span class="font-mono text-slate-400">(<?= $escape($line['kode_barang']); ?>)</span>: <strong class="text-slate-800"><?= number_format((int) $line['jumlah']); ?> <?= $escape($line['satuan']); ?></strong></li><?php endforeach; ?></ul></article>
+                                <article class="px-4 py-4 sm:px-5"><div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between"><div><h3 class="font-mono text-sm font-semibold text-slate-900"><?= $escape($return['kode_retur']); ?></h3><p class="mt-1 text-xs text-slate-500"><?= $escape(date('d M Y, H:i', strtotime($return['tanggal_retur']))); ?> · operator <?= $escape($return['operator']); ?></p></div><p class="text-sm text-slate-700"><?= nl2br($escape($return['alasan'])); ?></p></div><ul class="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600"><?php foreach ($returnLines as $line): ?><li><?= $escape($line['nama_barang']); ?> <span class="font-mono text-slate-400">(<?= $escape($line['kode_barang']); ?>)</span>: <strong class="text-slate-800"><?= number_format((int) $line['jumlah']); ?> <?= $escape($line['satuan']); ?></strong></li><?php endforeach; ?></ul></article>
                             <?php endforeach; ?>
                         </div>
                     <?php else: ?>

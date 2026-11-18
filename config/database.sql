@@ -50,17 +50,13 @@ CREATE TABLE IF NOT EXISTS pesanan (
     kode_pesanan VARCHAR(50) UNIQUE NOT NULL,
     nama_pemesan VARCHAR(100) NOT NULL,   
     id_admin INT NOT NULL,                    
-    status ENUM('PENDING', 'DIPROSES', 'MENUNGGU_PEMERIKSAAN', 'SELESAI', 'DIBATALKAN') NOT NULL DEFAULT 'PENDING',
+    status ENUM('PENDING', 'DIPROSES', 'SELESAI', 'DIBATALKAN') NOT NULL DEFAULT 'PENDING',
     catatan TEXT,
     id_operator INT NULL,
-    id_checker INT NULL,
     tanggal_pesanan TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     tanggal_selesai TIMESTAMP NULL,
-    tanggal_diperiksa TIMESTAMP NULL,
-    catatan_pemeriksaan TEXT,
     FOREIGN KEY (id_admin) REFERENCES user(id),
     FOREIGN KEY (id_operator) REFERENCES `user`(id),
-    FOREIGN KEY (id_checker) REFERENCES `user`(id)
 );
 
 -- 2. Tabel Detail Item Pesanan
@@ -79,11 +75,11 @@ CREATE TABLE IF NOT EXISTS retur_pesanan (
     id INT AUTO_INCREMENT PRIMARY KEY,
     kode_retur VARCHAR(50) UNIQUE NOT NULL,
     id_pesanan INT NOT NULL,
-    id_checker INT NOT NULL,
+    id_operator INT NOT NULL,
     alasan TEXT NOT NULL,
     tanggal_retur TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (id_pesanan) REFERENCES pesanan(id),
-    FOREIGN KEY (id_checker) REFERENCES `user`(id)
+    FOREIGN KEY (id_operator) REFERENCES `user`(id)
 );
 
 CREATE TABLE IF NOT EXISTS detail_retur_pesanan (

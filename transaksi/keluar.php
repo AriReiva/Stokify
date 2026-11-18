@@ -24,7 +24,7 @@ if ($hasOrderContext && ($orderId === false || $detailId === false || $orderId <
         $errors[] = 'Detail barang pada pesanan tidak ditemukan.';
     } else {
         $remaining = max(0, (int) $orderContext['jumlah_diminta'] - (int) $orderContext['jumlah_diambil']);
-        // $kode_barang = $orderContext['kode_barang'];
+        $kode_barang = $orderContext['kode_barang'];
         $jumlah = (string) $remaining;
         $keterangan = 'Barang keluar dari pesanan ' . $orderContext['kode_pesanan'] . ' untuk ' . $orderContext['nama_pemesan'];
     }
@@ -104,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $unfinishedQuery = $pdo->prepare("SELECT COUNT(*) FROM detail_pesanan WHERE id_pesanan = ? AND status <> 'SELESAI'");
                 $unfinishedQuery->execute([$orderId]);
                 if ((int) $unfinishedQuery->fetchColumn() === 0) {
-                    $updateOrder = $pdo->prepare("UPDATE pesanan SET status = 'MENUNGGU_PEMERIKSAAN', id_operator = COALESCE(id_operator, ?), id_checker = NULL, tanggal_diperiksa = NULL, catatan_pemeriksaan = NULL WHERE id = ?");
+                    $updateOrder = $pdo->prepare("UPDATE pesanan SET status = 'SELESAI', id_operator = COALESCE(id_operator, ?) WHERE id = ?");
                     $updateOrder->execute([(int) $_SESSION['auth_user']['id'], $orderId]);
                 } else {
                     $updateOrder = $pdo->prepare("UPDATE pesanan SET status = 'DIPROSES', id_operator = COALESCE(id_operator, ?) WHERE id = ?");

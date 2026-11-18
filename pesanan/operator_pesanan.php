@@ -3,11 +3,10 @@ require_once __DIR__ . '/../components/auth.php';
 require_once __DIR__ . '/../config/database.php';
 
 $escape = static fn($value) => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
-$statuses = ['PENDING', 'DIPROSES', 'MENUNGGU_PEMERIKSAAN', 'SELESAI', 'DIBATALKAN'];
+$statuses = ['PENDING', 'DIPROSES', 'SELESAI', 'DIBATALKAN'];
 $statusStyles = [
     'PENDING' => 'bg-amber-50 text-amber-800',
     'DIPROSES' => 'bg-sky-50 text-sky-800',
-    'MENUNGGU_PEMERIKSAAN' => 'bg-violet-50 text-violet-800',
     'SELESAI' => 'bg-emerald-50 text-emerald-800',
     'DIBATALKAN' => 'bg-rose-50 text-rose-800',
 ];
@@ -18,6 +17,7 @@ $itemStatusStyles = [
 ];
 $errors = [];
 $cancelled = ($_GET['cancelled'] ?? '') === '1';
+$returnedId = filter_var($_GET['pesanan'] ?? null, FILTER_VALIDATE_INT);
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
@@ -117,7 +117,8 @@ $processed = ($_GET['processed'] ?? '') === '1';
                     <?php if ($selectedOrder): ?><a href="operator_pesanan.php" class="text-sm font-semibold text-emerald-800 underline decoration-emerald-300 underline-offset-4">Kembali ke daftar pesanan</a><?php endif; ?>
                 </header>
 
-                <?php if ($processed): ?><div class="mb-5 border-l-4 border-violet-600 bg-violet-50 px-4 py-3 text-sm text-violet-900" role="status">Barang keluar berhasil dicatat. Pesanan menunggu pemeriksaan Checker.</div><?php endif; ?>
+                <?php if ($processed): ?><div class="mb-5 border-l-4 border-emerald-600 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">Barang keluar berhasil dicatat.</div><?php endif; ?>
+                <?php if ($returnedId !== false && $returnedId !== null && $returnedId > 0): ?><div class="mb-5 border-l-4 border-sky-600 bg-sky-50 px-4 py-3 text-sm text-sky-900" role="status">Retur <?= $escape($_GET['kode_retur'] ?? ''); ?> berhasil dicatat dan stok diperbarui.</div><?php endif; ?>
                 <?php if ($cancelled): ?><div class="mb-5 border-l-4 border-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">Pesanan berhasil dibatalkan.</div><?php endif; ?>
                 <?php if ($errors): ?><div class="mb-5 border-l-4 border-rose-600 bg-rose-50 px-4 py-3 text-sm text-rose-900" role="alert"><?php foreach ($errors as $error): ?><p><?= $escape($error); ?></p><?php endforeach; ?></div><?php endif; ?>
 
@@ -168,7 +169,12 @@ $processed = ($_GET['processed'] ?? '') === '1';
                         </div>
                     </section>
 
-                    <?php if ($selectedOrder['status'] === 'SELESAI'): ?><p class="mt-5 border-y border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Pesanan sudah diperiksa Checker dan selesai.</p><?php endif; ?>
+                    <?php if ($selectedOrder['status'] === 'SELESAI'): ?>
+                        <div class="mt-5 flex flex-col gap-3 border-y border-emerald-200 bg-emerald-50 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                            <p class="text-sm text-emerald-900">Semua barang pada pesanan ini telah terpenuhi dan pesanan selesai.</p>
+                            <a href="retur_pesanan.php?pesanan=<?= (int) $selectedOrder['id']; ?>" class="inline-flex w-fit shrink-0 items-center justify-center rounded-md border border-sky-700 bg-white px-4 py-2 text-xs font-semibold text-sky-800 transition hover:bg-sky-50">Catat retur</a>
+                        </div>
+                    <?php endif; ?>
                 <?php else: ?>
                     <section class="mb-5 border-y border-slate-200 bg-white px-4 py-4 sm:px-5">
                         <form method="GET" class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
@@ -181,7 +187,7 @@ $processed = ($_GET['processed'] ?? '') === '1';
                         <?php foreach ($orders as $order): ?>
                             <?php $progress = (int) $order['jumlah_diminta'] > 0 ? min(100, (int) round((int) $order['jumlah_diambil'] / (int) $order['jumlah_diminta'] * 100)) : 0; ?>
                             <article class="overflow-hidden rounded-lg border border-slate-200 bg-white transition hover:border-emerald-400 hover:shadow-sm">
-                                <div class="h-1 <?= $order['status'] === 'PENDING' ? 'bg-amber-400' : ($order['status'] === 'DIPROSES' ? 'bg-sky-500' : ($order['status'] === 'MENUNGGU_PEMERIKSAAN' ? 'bg-violet-500' : ($order['status'] === 'SELESAI' ? 'bg-emerald-600' : 'bg-rose-400'))); ?>"></div>
+                                <div class="h-1 <?= $order['status'] === 'PENDING' ? 'bg-amber-400' : ($order['status'] === 'DIPROSES' ? 'bg-sky-500' : ($order['status'] === 'SELESAI' ? 'bg-emerald-600' : 'bg-rose-400')); ?>"></div>
                                 <div class="p-4 sm:p-5">
                                     <div class="flex items-start justify-between gap-3">
                                         <div class="min-w-0"><p class="text-[11px] font-semibold uppercase text-slate-500">ID Pesanan #<?= (int) $order['id']; ?></p><h2 class="mt-1 truncate font-mono text-sm font-bold text-slate-900"><?= $escape($order['kode_pesanan']); ?></h2></div>
@@ -207,6 +213,8 @@ $processed = ($_GET['processed'] ?? '') === '1';
                                                 <input type="hidden" name="csrf_token" value="<?= $escape($_SESSION['csrf_token']); ?>">
                                                 <button type="submit" class="rounded-md border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50">Batalkan</button>
                                             </form>
+                                        <?php elseif ($order['status'] === 'SELESAI'): ?>
+                                            <a href="retur_pesanan.php?pesanan=<?= (int) $order['id']; ?>" class="rounded-md border border-sky-300 px-3 py-1.5 text-xs font-semibold text-sky-800 transition hover:bg-sky-50">Catat retur</a>
                                         <?php endif; ?>
                                     </div>
                                 </div>
