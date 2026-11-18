@@ -85,17 +85,51 @@ $recent_transactions = $recentQuery->fetchAll(PDO::FETCH_ASSOC);
     <script src="../assets/table_tools.js?v=<?= filemtime(__DIR__ . '/../assets/table_tools.js'); ?>" defer></script>
     <link rel="stylesheet" href="../assets/app.css?v=<?= filemtime(__DIR__ . '/../assets/app.css'); ?>">
     <style>
-        #barcode-camera { position: relative; overflow: hidden; }
-        #barcode-camera video,
-        #barcode-camera canvas {
-            position: absolute !important;
-            inset: 0;
-            width: 100% !important;
-            height: 100% !important;
-            object-fit: contain;
-        }
-        #barcode-camera canvas { pointer-events: none; }
-    </style>
+		#barcode-scan-dialog {
+			max-height: calc(100vh - 1rem);
+			overflow-y: auto;
+		}
+		@supports (height: 100dvh) {
+			#barcode-scan-dialog {
+				max-height: calc(100dvh - 1rem);
+			}
+		}
+
+		#barcode-camera {
+			position: relative;
+			width: 100%;
+			aspect-ratio: 4 / 3;
+			max-height: 60vh;
+			overflow: hidden;
+			background: #000;
+		}
+		@supports (height: 100dvh) {
+			#barcode-camera {
+				max-height: 60dvh;
+			}
+		}
+
+		/* Di HP / tablet portrait (termasuk HP layar lebar), gunakan rasio vertikal 3:4 */
+		@media (orientation: portrait), (pointer: coarse) and (max-width: 900px) {
+			#barcode-camera {
+				aspect-ratio: 3 / 4;
+				max-height: 65dvh;
+			}
+		}
+
+		#barcode-camera video,
+		#barcode-camera canvas {
+			position: absolute !important;
+			inset: 0;
+			width: 100% !important;
+			height: 100% !important;
+			object-fit: cover;
+		}
+
+		#barcode-camera canvas {
+			pointer-events: none;
+		}
+	</style>
 </head>
 <body class="bg-slate-50 font-sans text-slate-800">
     <div class="min-h-screen md:flex">
@@ -151,7 +185,7 @@ $recent_transactions = $recentQuery->fetchAll(PDO::FETCH_ASSOC);
                             </div>
                         </div>
                         <div class="p-4">
-                            <div class="relative overflow-hidden rounded-md bg-black"><div id="barcode-camera" class="aspect-video w-full"></div></div>
+                            <div class="relative overflow-hidden rounded-md bg-black"><div id="barcode-camera" class="w-full"></div></div>
                             <p id="barcode-scan-status" class="mt-3 min-h-5 text-sm text-slate-600" role="status" aria-live="polite">Arahkan barcode ke kamera.</p>
                         </div>
                     </dialog>
