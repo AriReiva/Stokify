@@ -44,6 +44,14 @@
 	function handleDetected(result) {
 		const code = result?.codeResult?.code;
 		if (!code || scanCompleted) return;
+
+		// Filter akurasi: abaikan bacaan jika tingkat error rata-rata garis terlalu tinggi
+		const errors = result.codeResult.decodedCodes
+			?.filter((x) => x.error !== undefined)
+			.map((x) => x.error) || [];
+		const avgError = errors.reduce((a, b) => a + b, 0) / (errors.length || 1);
+		if (avgError > 0.15) return;
+
 		const scannedCode = code.trim();
 		if (expectedCode && scannedCode !== expectedCode) {
 			scanStatus.textContent = 'Barcode tidak cocok dengan barang pesanan. Arahkan barcode yang benar ke kamera.';
@@ -78,17 +86,28 @@
 
 		Quagga.init({
 			numOfWorkers: 2,
-			frequency: 20,
-			locate: false,
+			frequency: 15,
+			locate: true,
+			locator: {
+				patchSize: 'medium',
+				halfSample: true,
+			},
 			inputStream: {
 				name: 'Stock Opname Camera',
 				type: 'LiveStream',
 				target: scanTarget,
-				size: 800,
+				size: 1280,
 				constraints,
 			},
 			decoder: {
-				readers: ['code_128_reader'],
+				readers: [
+					'ean_reader',
+					'ean_8_reader',
+					'upc_reader',
+					'upc_e_reader',
+					'code_128_reader',
+					'code_39_reader',
+				],
 				multiple: false,
 			},
 		}, (error) => {
@@ -134,12 +153,12 @@
 			rearCameraId = namedRearCamera.deviceId;
 			frontCameraId = namedFrontCamera?.deviceId
 				|| cameras.find((camera) => camera.deviceId !== rearCameraId)?.deviceId
-			|| null;
+				|| null;
 		} else if (cameras.length > 1) {
 			rearCameraId = preferredCamera.deviceId;
 			frontCameraId = namedFrontCamera?.deviceId
 				|| cameras.find((camera) => camera.deviceId !== rearCameraId)?.deviceId
-			|| null;
+				|| null;
 		} else {
 			rearCameraId = null;
 			frontCameraId = preferredCamera.deviceId;

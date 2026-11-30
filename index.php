@@ -38,48 +38,33 @@ if (auth_user_can('riwayat')) {
                 </header>
 
                 <?php if ($can_view_operator_orders || $can_view_checker_orders): ?>
-                    <section class="mb-8 grid gap-6 <?= $can_view_operator_orders && $can_view_checker_orders ? 'xl:grid-cols-2' : ''; ?>" aria-label="Daftar pesanan">
+                    <section class="mb-8 grid w-full grid-cols-1 gap-6" aria-label="Daftar pesanan">
                         <?php if ($can_view_operator_orders): ?>
-                            <div>
+                            <div class="w-full">
                                 <div class="mb-3 flex items-center justify-between gap-3">
-                                    <div><h2 class="text-base font-semibold text-slate-900">Pesanan untuk dipenuhi</h2><p class="mt-0.5 text-xs text-slate-500">Pesanan pending dan sedang diproses</p></div>
+                                    <div>
+                                        <h2 class="text-base font-semibold text-slate-900">Pesanan untuk dipenuhi</h2>
+                                        <p class="mt-0.5 text-xs text-slate-500">Pesanan pending dan sedang diproses</p>
+                                    </div>
                                     <a href="pesanan/operator_pesanan.php" class="text-xs font-semibold text-emerald-800 hover:underline">Buka daftar</a>
                                 </div>
-                                <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                                <div class="w-full overflow-hidden rounded-xl border border-slate-200 bg-white">
                                     <?php if ($operator_orders): ?>
                                         <ul class="divide-y divide-slate-100">
                                             <?php foreach ($operator_orders as $order): ?>
-                                                <li><a href="pesanan/operator_pesanan.php?detail=<?= (int) $order['id']; ?>" class="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-slate-50">
-                                                    <div class="min-w-0"><p class="truncate font-mono text-sm font-semibold text-slate-800"><?= $escape($order['kode_pesanan']); ?></p><p class="mt-1 truncate text-xs text-slate-500"><?= $escape($order['nama_pemesan']); ?> · <?= $escape(date('d M Y, H:i', strtotime($order['tanggal_pesanan']))); ?></p></div>
-                                                    <span class="shrink-0 rounded-sm px-2 py-1 text-[11px] font-semibold <?= $order['status'] === 'PENDING' ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800'; ?>"><?= $escape($order['status']); ?></span>
-                                                </a></li>
+                                                <li>
+                                                    <a href="pesanan/operator_pesanan.php?detail=<?= (int) $order['id']; ?>" class="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-slate-50">
+                                                        <div class="min-w-0">
+                                                            <p class="truncate font-mono text-sm font-semibold text-slate-800"><?= $escape($order['kode_pesanan']); ?></p>
+                                                            <p class="mt-1 truncate text-xs text-slate-500"><?= $escape($order['nama_pemesan']); ?> · <?= $escape(date('d M Y, H:i', strtotime($order['tanggal_pesanan']))); ?></p>
+                                                        </div>
+                                                        <span class="shrink-0 rounded-sm px-2 py-1 text-[11px] font-semibold <?= $order['status'] === 'PENDING' ? 'bg-amber-50 text-amber-800' : 'bg-sky-50 text-sky-800'; ?>"><?= $escape($order['status']); ?></span>
+                                                    </a>
+                                                </li>
                                             <?php endforeach; ?>
                                         </ul>
                                     <?php else: ?>
                                         <p class="px-4 py-8 text-sm text-slate-500">Tidak ada pesanan pending atau yang sedang diproses.</p>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                        <?php endif; ?>
-
-                        <?php if ($can_view_checker_orders): ?>
-                            <div>
-                                <div class="mb-3 flex items-center justify-between gap-3">
-                                    <div><h2 class="text-base font-semibold text-slate-900">Pesanan perlu dicek</h2><p class="mt-0.5 text-xs text-slate-500">Menunggu pemeriksaan Checker</p></div>
-                                    <a href="pesanan/checker_pesanan.php" class="text-xs font-semibold text-violet-800 hover:underline">Buka antrean</a>
-                                </div>
-                                <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                                    <?php if ($checker_orders): ?>
-                                        <ul class="divide-y divide-slate-100">
-                                            <?php foreach ($checker_orders as $order): ?>
-                                                <li><a href="pesanan/checker_pesanan.php?detail=<?= (int) $order['id']; ?>" class="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-slate-50">
-                                                    <div class="min-w-0"><p class="truncate font-mono text-sm font-semibold text-slate-800"><?= $escape($order['kode_pesanan']); ?></p><p class="mt-1 truncate text-xs text-slate-500"><?= $escape($order['nama_pemesan']); ?> · <?= $escape(date('d M Y, H:i', strtotime($order['tanggal_pesanan']))); ?></p></div>
-                                                    <span class="shrink-0 rounded-sm bg-violet-50 px-2 py-1 text-[11px] font-semibold text-violet-800">PERLU DICEK</span>
-                                                </a></li>
-                                            <?php endforeach; ?>
-                                        </ul>
-                                    <?php else: ?>
-                                        <p class="px-4 py-8 text-sm text-slate-500">Tidak ada pesanan yang menunggu pemeriksaan.</p>
                                     <?php endif; ?>
                                 </div>
                             </div>
